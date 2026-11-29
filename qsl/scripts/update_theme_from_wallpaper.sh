@@ -261,12 +261,19 @@ nudge_qt6ct() {
   [[ -f "${conf}" ]] && touch "${conf}" || true
 }
 
+# 模板或生成脚本变更时，同壁纸也必须重新生成。
+THEME_REVISION="$(cat "${MATUGEN_CONFIG}" "${SCRIPT_DIR}/update_theme_from_wallpaper.sh" \
+  "${REPO_ROOT}/matugen/templates/gtk-3.0/gtk.css" \
+  "${REPO_ROOT}/matugen/templates/gtk-4.0/gtk.css" \
+  "${REPO_ROOT}/matugen/templates/qt6ct/colors.conf" | sha256sum | cut -d ' ' -f1)"
+
 # 同壁纸短路：省掉一次 matugen。判断里必须带上 scheme/取色下标，只比壁纸路径的
 # 话，改 config.json 里的配色方案会被这里静默跳过，表现成"改了没反应"
 if [[ "$(normalize_mode "${FORCED_MODE}")" == "auto" && -f "${OUT_JSON}" ]]; then
-  if jq -e --arg path "${SOURCE_IMAGE}" --arg scheme "${SCHEME}" --argjson idx "${SRC_INDEX}" \
+  if jq -e --arg path "${SOURCE_IMAGE}" --arg scheme "${SCHEME}" --argjson idx "${SRC_INDEX}" --arg revision "${THEME_REVISION}" --arg mode "${MODE}" \
        '."__qs_request_mode" == "auto" and ."__qs_wallpaper_path" == $path
-        and ."__qs_scheme" == $scheme and ."__qs_source_index" == $idx' "${OUT_JSON}" >/dev/null 2>&1; then
+        and ."__qs_scheme" == $scheme and ."__qs_source_index" == $idx
+        and ."__qs_theme_revision" == $revision and ."__qs_resolved_mode" == $mode' "${OUT_JSON}" >/dev/null 2>&1; then
     jq --arg request_mode "auto" --argjson request_seq "${REQUEST_SEQ:-0}" --arg wallpaper_path "${SOURCE_IMAGE}" \
       '. + {"__qs_request_mode": $request_mode, "__qs_request_seq": $request_seq, "__qs_wallpaper_path": $wallpaper_path}' \
       "${OUT_JSON}" > "${OUT_JSON}.tmp"
@@ -287,10 +294,10 @@ if command -v matugen >/dev/null 2>&1; then
   if matugen "${matugen_args[@]}" > "${tmp_json}" 2>/dev/null; then
     if jq -e '.colors' "${tmp_json}" >/dev/null 2>&1; then
       jq --arg mode "${MODE}" --arg request_mode "$(normalize_mode "${FORCED_MODE}")" --argjson request_seq "${REQUEST_SEQ:-0}" \
-        --arg wallpaper_path "${SOURCE_IMAGE}" --arg scheme "${SCHEME}" --argjson idx "${SRC_INDEX}" \
+        --arg wallpaper_path "${SOURCE_IMAGE}" --arg scheme "${SCHEME}" --argjson idx "${SRC_INDEX}" --arg revision "${THEME_REVISION}" \
         '(.colors | with_entries(.value = (.value[$mode] // .value.default // .value.dark // .value.light // .value)))
          + {"__qs_request_mode": $request_mode, "__qs_request_seq": $request_seq, "__qs_wallpaper_path": $wallpaper_path,
-            "__qs_scheme": $scheme, "__qs_source_index": $idx}' \
+            "__qs_scheme": $scheme, "__qs_source_index": $idx, "__qs_theme_revision": $revision, "__qs_resolved_mode": $mode}' \
         "${tmp_json}" > "${OUT_JSON}"
       sync_gtk_color_scheme "${MODE}"
       nudge_qt6ct

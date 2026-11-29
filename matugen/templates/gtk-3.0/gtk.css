@@ -54,15 +54,59 @@ window,
   color: @window_fg_color;
 }
 
-view,
-textview,
+/* 背景与文字成对覆盖；label 继承控件状态，避免选中/禁用文字被固定。 */
+.view,
 textview text,
 treeview,
-list,
-list row,
-label,
-.view {
-  color: @theme_text_color;
+list {
+  background-color: @view_bg_color;
+  color: @view_fg_color;
+}
+
+headerbar,
+.titlebar {
+  background-image: none;
+  background-color: @headerbar_bg_color;
+}
+
+button {
+  background-image: none;
+  background-color: @headerbar_bg_color;
+  color: @window_fg_color;
+}
+
+entry {
+  background-color: @view_bg_color;
+  color: @view_fg_color;
+}
+
+button:hover {
+  background-color: @popover_bg_color;
+}
+
+button:active,
+button:checked {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+button label,
+label {
+  color: inherit;
+}
+
+.view:selected,
+.view:selected:focus,
+treeview:selected,
+list row:selected,
+selection,
+button.suggested-action {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+*:disabled {
+  color: @insensitive_fg_color;
 }
 
 notebook,
