@@ -21,7 +21,6 @@
 
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import QtQuick
 import qs.data.state
 import qs.ui.bar
@@ -66,48 +65,31 @@ PanelWindow {
     WlrLayershell.namespace: "qsl-frame"
     WlrLayershell.layer: (island.wantsOverlay || panelsWantOverlay)
         ? WlrLayer.Overlay : WlrLayer.Top
-    // OnDemand + focus grab，而不是 Exclusive。
-    //
-    // 先说清一件事，免得再有人顺着旧结论走：**这不是为了性能**。仓库里长期流传
-    // 的「申请 Exclusive 要 ~190ms 主线程停顿」是错的。隔离复现（一个空的全屏
-    // PanelWindow 反复切 Exclusive，再叠上 FocusScope 夺焦、TextInput 夺焦，
-    // QT_IM_MODULE=fcitx 照常开着，并用 activeFocus 确认焦点真的交付了）三轮
-    // 全程零掉帧。
-    //
-    // 那 190ms 另有其人，已定案：TrayMenu 里一份**菜单关着也不解除**的 dbusmenu
-    // 订阅。托盘应用会跟着我们的键盘焦点变化重发 LayoutUpdated，我们就去拉一次
-    // GetLayout，回复到达时把整棵闭合菜单的委托树重建一遍（每个 Text 走一趟
-    // HarfBuzz）。所以「焦点」只是触发器，钱花在那棵看不见的菜单上——见
-    // TrayMenu.qml 里 rootOpener 的注释和 plan.md 第 6 轮。当年那次 A/B 之所以
-    // 指向焦点，是因为钉成 None 之后焦点从此不再交付，整条链子跟着断了。
-    //
-    // 换过来的真实理由是 grab 白送的两样东西：
-    //   1. Exclusive 会把应用键盘焦点抢走且不归还，Island 里那套「记下窗口地址
-    //      → 关窗后 spawn hyprctl 还回去」（含两个 Timer）就是为了填这个坑。
-    //      grab 从一开始就不抢，坑也不存在
-    //   2. cleared = 用户点到框外面去了，这就是「点空白处关面板」。面板自己那张
-    //      mask 只盖住贴边那条条带，框外的点击它根本收不到——以前只能靠 Esc
+    // 输入面板需要真正的 Wayland 键盘焦点，Qt 才会激活 Fcitx DBus context。
+    // 单用 OnDemand + HyprlandFocusGrab 时，快捷键打开面板虽能收到按键，
+    // Fcitx 的焦点仍可能留在原应用（实测 qs focus:0 / kitty focus:1），
+    // 中文按键会被原应用的输入法上下文处理。所有面板共用此窗口，在这里统一修复。
     WlrLayershell.keyboardFocus: root.wantsKeyboard
-        ? WlrKeyboardFocus.OnDemand
+        ? WlrKeyboardFocus.Exclusive
         : WlrKeyboardFocus.None
 
-    // OnDemand 的语义是「点了才给键盘」，IPC / 快捷键开的面板没人点，所以键盘
-    // 得靠这个抓取拿——Hypr 的 focus grab 协议本来就是给启动器这类临时面板用的
-    HyprlandFocusGrab {
-        active: root.wantsKeyboard
-        windows: [root]
-        onCleared: Panels.dismissAll()
+    // 不再叠加 HyprlandFocusGrab：它与 Exclusive 同时启用会再次打断焦点。
+    // 输入期间由全屏透明点击区域接收框外点击；内容在其上方照常交互。
+    MouseArea {
+        id: outsideDismiss
+        anchors.fill: parent
+        z: -2
+        enabled: root.wantsKeyboard
+        onClicked: Panels.dismissAll()
     }
     // 独占区由 Exclusions 的四个小窗声明，本窗只管画，所以要 Ignore：
     // 否则它会拿整屏去撑位，把所有应用挤没
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
-    // 根区域刻意挂在 leftSeg 上而不是留空：留空的话就要赌「空根区域」是算空
-    // 还是算全窗，赌错的代价是整屏点击全被这个全屏窗吃掉。挂一个必须可点的矩形，
-    // 其余并上来，两种语义下结果都对。
+    // 持键盘期间命中全屏以便点外关闭；平时只命中框条和可见面板。
     // item: 给的是 Item 的几何，会自动换算到窗坐标，所以嵌在子组件里也能直接引用
     mask: Region {
-        item: bar.leftSeg
+        item: root.wantsKeyboard ? outsideDismiss : bar.leftSeg
         Region { item: bar.rightSeg }
         Region { item: rails.leftRail }
         Region { item: rails.rightRail }
