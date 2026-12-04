@@ -19,6 +19,8 @@ setopt SHARE_HISTORY
 setopt APPEND_HISTORY
 setopt EXTENDED_HISTORY
 
+# 识别注释
+setopt INTERACTIVE_COMMENTS
 
 # --- 别名 ---
 alias ls='eza --icons --group-directories-first'
