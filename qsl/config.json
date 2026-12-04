@@ -1,4 +1,7 @@
 {
+  "font": {
+    "sans": "ChillRoundF"
+  },
   "_note": [
     "qsl 的用户偏好。这里只写你想改的键，缺的键走 data/state/Config.qml 里的",
     "默认值——默认值的真源在那个文件，不在这里。整个文件删掉 = 恢复出厂。",
