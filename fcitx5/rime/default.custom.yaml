@@ -1,5 +1,7 @@
 patch:
-  __include: rime_ice_suggestion:/
+  schema_list:
+    - schema: wanxiang
+  menu/page_size: 5
   ascii_composer:
     good_old_caps_lock: true
     switch_key:

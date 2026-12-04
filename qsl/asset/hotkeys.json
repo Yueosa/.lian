@@ -251,6 +251,26 @@
             { "keys": "Ctrl+Shift+4", "desc": "简繁切换" },
             { "keys": "Ctrl+.", "desc": "半角标点" }
           ]
+        },
+        {
+          "id": "wanxiang-datetime",
+          "title": "万象日期时间（中文模式）",
+          "items": [
+            { "keys": "/rq", "desc": "当前日期" },
+            { "keys": "/sj", "desc": "当前时间" },
+            { "keys": "/dt", "desc": "日期与时间" },
+            { "keys": "/xq", "desc": "当前星期" },
+            { "keys": "/nl", "desc": "农历日期" },
+            { "keys": "/tt", "desc": "时间戳" }
+          ]
+        },
+        {
+          "id": "wanxiang-statistics",
+          "title": "万象打字统计（中文模式）",
+          "items": [
+            { "keys": "/rtj", "desc": "今日打字统计" },
+            { "keys": "/tj", "desc": "累计打字统计" }
+          ]
         }
       ]
     },

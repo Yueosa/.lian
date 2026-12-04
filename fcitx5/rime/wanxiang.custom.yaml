@@ -1,0 +1,12 @@
+patch:
+  speller/algebra:
+    __patch:
+      - wanxiang_algebra:/base/全拼
+      - wanxiang_algebra:/26jian
+  menu/page_size: 5
+  switches/@1/reset: 1
+  switches/@2/reset: 0
+  switches/@3/reset: 1
+  switches/@5/reset: 1
+  switches/@6/reset: 2
+  switches/@9/reset: 0

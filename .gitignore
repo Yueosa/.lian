@@ -55,3 +55,6 @@ tmp/
 
 # 本地 Pokémon 服务
 /systemd/user/pokemon.service
+
+# 本地配置备份与输入法学习数据
+/backups/
