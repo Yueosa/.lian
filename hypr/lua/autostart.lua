@@ -53,7 +53,8 @@ hl.on("hyprland.start", function()
     --    桌面空闲时不主动把 free 掉的页还给 OS（实测静置 360MB 挂 swap 不回落）。
     --    background_thread 让它按 decay 周期自动 purge；5s decay = 操作完的空档才回收，
     --    不影响连续操作流畅，也不销毁任何 UI（纯 C 层，图标/缓存/页面全不受影响）。
-    hl.exec_cmd("MALLOC_CONF=background_thread:true,dirty_decay_ms:5000,muzzy_decay_ms:5000 QSG_RENDER_LOOP=basic qs")
+    -- 限制单张距离场字形缓存纹理边长，降低冷开扩容峰值；自然使用验证效果。
+    hl.exec_cmd("MALLOC_CONF=background_thread:true,dirty_decay_ms:5000,muzzy_decay_ms:5000 QSG_DISTANCEFIELD_MAX_TEXTURE_SIZE=2048 QSG_RENDER_LOOP=basic qs")
 
     -- 4. 一次性命令
     hl.exec_cmd("mkdir -p " .. screenshotDir)

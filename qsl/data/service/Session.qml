@@ -102,7 +102,7 @@ Singleton {
         if (dbus)
             cmd += "export DBUS_SESSION_BUS_ADDRESS='" + dbus + "'; "
         cmd += "MALLOC_CONF=background_thread:true,dirty_decay_ms:5000,muzzy_decay_ms:5000 "
-            + "QSG_RENDER_LOOP=basic qs -d -n >/tmp/qsl_restart.log 2>&1 &"
+            + "QSG_DISTANCEFIELD_MAX_TEXTURE_SIZE=2048 QSG_RENDER_LOOP=basic qs -d -n >/tmp/qsl_restart.log 2>&1 &"
         Quickshell.execDetached(["bash", "-lc", cmd])
     }
 }
