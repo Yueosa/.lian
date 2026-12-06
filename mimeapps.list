@@ -10,8 +10,10 @@ inode/directory=thunar.desktop
 text/markdown=nvim.desktop
 application/octet-stream=nvim.desktop
 x-scheme-handler/claude-cli=claude-code-url-handler.desktop
+x-scheme-handler/antigravity=antigravity.desktop
 
 [Added Associations]
 application/octet-stream=nvim.desktop;
 text/plain=code.desktop;
 application/x-shellscript=code.desktop;
+x-scheme-handler/antigravity=antigravity.desktop;
