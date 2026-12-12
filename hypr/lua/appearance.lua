@@ -36,7 +36,7 @@ hl.config({
     },
 
     -- scrolling 布局专属参数
-    --     仅当通过 Super+S 切换到 scrolling 布局时生效
+    --     仅对使用 scrolling 布局的工作区生效
     scrolling = {
         direction = "right",               -- 新窗口向右堆叠
         column_width = 0.8,                -- 每列宽度占屏幕 80%
@@ -61,6 +61,7 @@ hl.config({
 
         -- 毛玻璃模糊
         blur = {
+            variant = "acrylic",
             enabled = true,
             size = 8,                       -- 模糊半径
             passes = 2,                     -- 模糊迭代次数（越大越细腻但越耗性能）

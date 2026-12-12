@@ -41,9 +41,13 @@ local workspaceTool = scriptDir .. "/qshell/workspaces"
 -- ============================================================
 
 hl.bind(mainMod .. " + S", function()
-    local currentLayout = hl.get_config("general.layout")
-    local nextLayout = currentLayout == "dwindle" and "scrolling" or "dwindle"
-    hl.config({ general = { layout = nextLayout } })
+    local workspace = hl.get_active_special_workspace() or hl.get_active_workspace()
+    if not workspace then
+        return
+    end
+
+    local nextLayout = workspace.tiled_layout == "dwindle" and "scrolling" or "dwindle"
+    hl.workspace_rule({ workspace = workspace.addressable_name, layout = nextLayout })
     if nextLayout == "scrolling" then
         hl.exec_cmd("notify-send '<>  切换到 scrolling 布局'")
     else
