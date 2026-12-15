@@ -1,0 +1,14 @@
+# Hyprland 会话的 XDG 默认应用关联（只放手动锁定的核心默认项）
+# 软链至 ~/.config/hyprland-mimeapps.list，优先级高于 ~/.config/mimeapps.list
+# 注意：按 XDG 规范，桌面级 *-mimeapps.list 只允许 [Default Applications]；
+# [Added Associations] 与各软件运行时注册的协议关联留在独立的 ~/.config/mimeapps.list
+
+[Default Applications]
+inode/directory=thunar.desktop
+text/html=google-chrome.desktop
+x-scheme-handler/http=google-chrome.desktop
+x-scheme-handler/https=google-chrome.desktop
+x-scheme-handler/about=google-chrome.desktop
+x-scheme-handler/unknown=google-chrome.desktop
+text/markdown=org.neovim.nvim.desktop
+application/octet-stream=org.neovim.nvim.desktop

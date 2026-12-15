@@ -437,23 +437,24 @@ fc-cache -fv
 
 ## | mimeapps
 
-[mimeapps.list](mimeapps.list) 是 XDG 标准的“默认应用关联”表，决定 `xdg-open` 默认用哪个程序打开 `text/plain` / `image/png` / `inode/directory` 等 
+[hyprland-mimeapps.list](hyprland-mimeapps.list) 是 XDG 标准的桌面级“默认应用关联”表，决定 Hyprland 会话下 `xdg-open` / `gio` 默认用哪个程序打开目录、网页、文本等。
+
+为什么用 `hyprland-mimeapps.list` 而不是直接软链 `mimeapps.list`：
+- XDG 规范里 `~/.config/<desktop>-mimeapps.list`（`XDG_CURRENT_DESKTOP=Hyprland`）的优先级**高于** `~/.config/mimeapps.list`
+- 各类应用注册协议或点“设为默认”时只会回写 `~/.config/mimeapps.list`，不会碰 `hyprland-mimeapps.list`，避免污染 `~/.lian` 的 git 状态或顶掉软链
 
 部署：
 
 ```bash
-ln -sf ~/.lian/mimeapps.list ~/.config/mimeapps.list
+ln -sf ~/.lian/hyprland-mimeapps.list ~/.config/hyprland-mimeapps.list
 ```
 
-> 我当前机器上的真实关联（节选自 [mimeapps.list](mimeapps.list)）：
-> - 网页 / `http(s)` / `about:` → `google-chrome`
-> - `clash://` / `mihomo://` → `mihomo-party`
+> 我当前锁定的核心默认关联（节选自 [hyprland-mimeapps.list](hyprland-mimeapps.list)，按 XDG 规范桌面级文件只包含 `[Default Applications]`）：
 > - `inode/directory` → `thunar`
-> - `text/markdown` / `application/octet-stream` → `nvim`
-> - `text/plain` / `application/x-shellscript` → `code`（VS Code）
-> - `claude-cli://` → `claude-code-url-handler`
+> - 网页 / `http(s)` / `about:` → `google-chrome`
+> - `text/markdown` / `application/octet-stream` → `org.neovim.nvim`
 >
-> 跟你本机装的软件不一样的话需要改 
+> `[Added Associations]` 以及运行时由软件自行注册的协议关联（如 `antigravity://`、`claude-cli://`）留在独立的 `~/.config/mimeapps.list`，不入库。跟你本机装的软件不一样的话需要改 
 
 ## | git/ignore
 
