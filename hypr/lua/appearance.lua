@@ -62,7 +62,7 @@ hl.config({
         -- 毛玻璃模糊
         blur = {
             variant = "acrylic",
-            enabled = true,
+            enabled = false,
             size = 8,                       -- 模糊半径
             passes = 2,                     -- 模糊迭代次数（越大越细腻但越耗性能）
             new_optimizations = true,       -- 开启新版模糊优化
