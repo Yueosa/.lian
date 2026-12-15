@@ -2,6 +2,7 @@ IslandShell 1.0 IslandShell.qml
 ClockContent 1.0 ClockContent.qml
 HubContent 1.0 HubContent.qml
 LyricsContent 1.0 LyricsContent.qml
+LyricsWindow 1.0 LyricsWindow.qml
 MediaCtrlBtn 1.0 MediaCtrlBtn.qml
 MediaLyrics 1.0 MediaLyrics.qml
 MediaPage 1.0 MediaPage.qml

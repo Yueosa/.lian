@@ -117,3 +117,12 @@ hl.layer_rule({
     match = { namespace = "qsl-island" },
     no_anim = true,
 })
+
+-- 独立歌词层窗（660×39）：禁 compositor 淡入淡出，且同层固定叠在 qsl-frame 之上
+-- Hyprland 同层表面按 order 降序排列并从前往后绘制：order 越小越晚画，即视觉上叠在最上层
+hl.layer_rule({
+    name = "qsl-lyrics-layer",
+    match = { namespace = "^qsl-lyrics$" },
+    no_anim = true,
+    order = -1,
+})

@@ -54,11 +54,12 @@ Item {
     readonly property real dockedRightWidth: root.dockRight
         ? (root.isMyCollapsed ? body.width : Size.island.collapsedW + root.railPad)
         : 0
-    // 岛体左立边实时屏幕 x 与目标屏幕 x，供副屏 Bar 精确同步融合与窗口名上限
+    // 岛体左立边实时屏幕 x、目标屏幕 x 与当前实宽，供副屏 Bar 融合与独立歌词窗裁切同步
     readonly property real leftEdgeX: maskContainer.x + body.x
     readonly property real targetLeftEdgeX: root.dockRight
         ? Math.max(0, root.width - body.targetW)
         : 0
+    readonly property real bodyWidth: body.width
 
     // ---- 报给 FrameWindow 的三项窗口级诉求 ----
     // Hub 卸载前保持 Overlay，避免关岛瞬间 Overlay→Top 闪一帧
@@ -260,9 +261,7 @@ Item {
                                root.maxHubWidth)
                     : root.isMyReminder ? Size.island.reminderW
                     : root.isMyLyrics
-                        ? (lyricsLoader.item
-                            ? Math.round(lyricsLoader.item.implicitWidth)
-                            : Size.island.lyricsW)
+                        ? (Island.lyricsWidth > 0 ? Island.lyricsWidth : Size.island.lyricsW)
                     : root.isMyNotif ? Size.island.notifW
                     : (Size.island.collapsedW + root.railPad + hoverGrowW)
 
@@ -401,21 +400,7 @@ Item {
                     onClicked: Island.dismissReminder()
                 }
 
-                // 歌词条：副屏轻量模式不挂，避免跑双份 Cava 频谱
-                Loader {
-                    id: lyricsLoader
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: item ? Math.round(item.implicitWidth) : Size.island.lyricsW
-                    height: Size.island.lyricsH
-                    z: 1
-                    active: !root.lightweight
-                        && (Island.showLyrics || Island.autoLyrics) && !root.isMyHub
-                    visible: root.isMyLyrics
-                    // 隐藏时禁用，防止挡 toast 点击
-                    enabled: root.isMyLyrics
-                    sourceComponent: LyricsContent {}
-                }
+                // 歌词内容已移至独立 640×42 LyricsWindow（见 Frame.qml），避免 30fps 频谱唤醒整张 2K 框窗
 
                 Loader {
                     id: hubLoader

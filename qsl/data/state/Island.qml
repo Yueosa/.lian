@@ -40,8 +40,9 @@ Singleton {
     // 开销：仅影响 layer-shell 挂载层，无绘制/内存变化。
     property bool overlayLayer: false
 
-    // 歌词（一级）
+    // 歌词（一级）：内容在独立 640×42 层窗（LyricsWindow）渲染，宽由此处同步给框窗背景胶囊
     property bool showLyrics: false
+    property int lyricsWidth: 0
     // 纯绑定收敛：读 Media.active 与其 isPlaying，两者任一变化都会重算。
     // 勿改回命令式 sync——MPRIS 上同时挂多个播放器（如 chromium + splayer）时，
     // 单点 Connections 的 target 会被重新赋值而断掉绑定，暂停信号丢失后

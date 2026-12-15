@@ -28,8 +28,8 @@ Item {
     implicitWidth: chromeW + textW
     implicitHeight: Size.island.lyricsH
 
-    property var smoothValues: [0, 0, 0, 0, 0, 0]
-    property bool _spectrumTickActive: false
+    property var _smooth: [0, 0, 0, 0, 0, 0]
+    property bool _decayActive: false
     // toast/悬停切回时 bump，强制当前行重算跑马灯（避免卡在半动画）
     property int marqueeEpoch: 0
 
@@ -185,7 +185,7 @@ Item {
         }
     }
 
-    // ---- 频谱（6 柱纯 GPU Rectangle 批处理；Cava 来帧唤醒，静音收敛后自动停 Timer）----
+    // ---- 频谱（6 柱纯 GPU Rectangle 批处理；相位锁定 Cava 60Hz 帧，零逐帧数组分配）----
     Item {
         id: spectrumBox
         anchors.right: parent.right
@@ -194,71 +194,101 @@ Item {
         width: lyricsRoot.spectrumW
         height: 16
 
+        function regionMax(r, start, end) {
+            let m = 0
+            for (let i = start; i <= end; i++) {
+                const v = r[i] || 0
+                if (v > m)
+                    m = v
+            }
+            return m
+        }
+
+        function stepSpectrum() {
+            const r = Cava.values
+            const s = lyricsRoot._smooth
+            if (!r || r.length < 30) {
+                for (let i = 0; i < 6; i++) {
+                    s[i] = 0
+                    const item = barRepeater.itemAt(i)
+                    if (item)
+                        item.height = 3
+                }
+                lyricsRoot._decayActive = false
+                return
+            }
+
+            const t0 = Math.min(1, regionMax(r, 16, 22) * 1.5)
+            const t1 = Math.min(1, regionMax(r, 6, 10) * 1.2)
+            const t2 = regionMax(r, 0, 2)
+            const t3 = regionMax(r, 3, 5)
+            const t4 = Math.min(1, regionMax(r, 11, 15) * 1.2)
+            const t5 = Math.min(1, regionMax(r, 23, 29) * 1.5)
+            const beat = t2 > t3 ? t2 : t3
+
+            let maxActive = 0
+            for (let i = 0; i < 6; i++) {
+                const raw = i === 0 ? t0 : i === 1 ? t1 : i === 2 ? t2
+                    : i === 3 ? t3 : i === 4 ? t4 : t5
+                const target = Math.min(1, raw * 0.8 + beat * 0.2)
+                const diff = target - s[i]
+                // 60fps 时间常数对齐原 30fps（0.85/0.10）的上升响应与丝滑尾韵
+                s[i] += (diff > 0 ? 0.60 : 0.05) * diff
+                if (target > maxActive) maxActive = target
+                if (s[i] > maxActive) maxActive = s[i]
+                const item = barRepeater.itemAt(i)
+                if (item)
+                    item.height = Math.max(3, Math.min(1, s[i]) * spectrumBox.height)
+            }
+            if (maxActive < 0.005) {
+                for (let i = 0; i < 6; i++) {
+                    s[i] = 0
+                    const item = barRepeater.itemAt(i)
+                    if (item)
+                        item.height = 3
+                }
+                lyricsRoot._decayActive = false
+            }
+        }
+
+        // 播放期直接由 Cava 60Hz 帧驱动（1:1 锁相，避免独立 Timer 双倍唤醒与拍频抖动）；
+        // 静音去重断流 >50ms 后才起回落 Timer 把残余柱高平滑归零
         Connections {
             target: Cava
             enabled: lyricsRoot.visible
             function onValuesChanged() {
-                lyricsRoot._spectrumTickActive = true
+                lyricsRoot._decayActive = false
+                spectrumBox.stepSpectrum()
+                silenceKickTimer.restart()
             }
         }
 
         Timer {
-            // 25fps 对 16px 高迷你柱完全顺滑；静音全归零后自动停表、渲染循环彻底休眠
-            interval: 40
-            running: lyricsRoot.visible && lyricsRoot._spectrumTickActive
-            repeat: true
+            id: silenceKickTimer
+            interval: 50
+            repeat: false
             onTriggered: {
-                const r = Cava.values
-                if (!r || r.length < 30) {
-                    lyricsRoot._spectrumTickActive = false
-                    return
-                }
-
-                function regionMax(start, end) {
-                    let m = 0
-                    for (let i = start; i <= end; i++) {
-                        if ((r[i] || 0) > m)
-                            m = r[i]
-                    }
-                    return m
-                }
-
-                const targets = [0, 0, 0, 0, 0, 0]
-                targets[0] = Math.min(1, regionMax(16, 22) * 1.5)
-                targets[5] = Math.min(1, regionMax(23, 29) * 1.5)
-                targets[1] = Math.min(1, regionMax(6, 10) * 1.2)
-                targets[4] = Math.min(1, regionMax(11, 15) * 1.2)
-                targets[2] = regionMax(0, 2)
-                targets[3] = regionMax(3, 5)
-                const beat = Math.max(targets[2], targets[3])
-
-                const s = lyricsRoot.smoothValues.slice()
-                let maxActive = 0
-                for (let i = 0; i < 6; i++) {
-                    const finalTarget = Math.min(1, targets[i] * 0.8 + beat * 0.2)
-                    const diff = finalTarget - s[i]
-                    s[i] += (diff > 0 ? 0.85 : 0.10) * diff
-                    if (finalTarget > maxActive) maxActive = finalTarget
-                    if (s[i] > maxActive) maxActive = s[i]
-                }
-                if (maxActive < 0.005) {
-                    lyricsRoot.smoothValues = [0, 0, 0, 0, 0, 0]
-                    lyricsRoot._spectrumTickActive = false
-                    return
-                }
-                lyricsRoot.smoothValues = s
+                if (lyricsRoot.visible)
+                    lyricsRoot._decayActive = true
             }
         }
 
+        Timer {
+            interval: 16
+            running: lyricsRoot.visible && lyricsRoot._decayActive
+            repeat: true
+            onTriggered: spectrumBox.stepSpectrum()
+        }
+
         Repeater {
+            id: barRepeater
             model: 6
 
             Rectangle {
                 required property int index
-                readonly property real val: Math.min(1, lyricsRoot.smoothValues[index] || 0)
                 x: Math.round(index * 3.7)
                 width: 2.5
-                height: Math.max(3, val * spectrumBox.height)
+                height: 3
                 anchors.verticalCenter: parent.verticalCenter
                 radius: 1.25
                 color: ThemeColors.primary

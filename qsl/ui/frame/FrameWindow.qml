@@ -5,10 +5,10 @@
 // 这上面（面板那个窗没法往 rail 那个窗里画一个像素）。现在它们在同一棵场景图里，
 // 共用一个坐标系、一次渲染出。
 //
-// 三件事分给了三个地方：
-//   画    —— 本窗，exclusionMode: Ignore，覆盖整屏（含别人的独占区之下）
-//   撑位  —— Exclusions.qml 的四个 1×1 隐形窗（一个 surface 只能声明一个 zone）
-//   凹角  —— Ears.qml 的四颗 Bottom 层小窗（要压在应用窗口之下才不遮边框线）
+// 三件事现在的分工：
+//   画    —— 本窗，exclusionMode: Ignore，含顶栏两段 + 三边 rail + 四颗 GPU 矢量凹角耳 + 灵动岛壳 + 面板
+//   撑位  —— Hyprland 原生 hl.monitor({ reserved = { top=44, right=8, bottom=8, left=8 } })（零隐形窗）
+//   歌词  —— 主屏听歌态按需挂载独立 640×42 LyricsWindow，让本 2K 全屏窗彻底休眠
 //
 // ============================================================
 // 窗口级职责的聚合
@@ -89,10 +89,13 @@ PanelWindow {
     readonly property bool panelsWantKeyboard: panelsLoader.item
         ? panelsLoader.item.wantsKeyboard : false
 
+    readonly property bool wantsOverlay: island.wantsOverlay || panelsWantOverlay
     readonly property bool wantsKeyboard: island.wantsKeyboard || panelsWantKeyboard
+    readonly property bool islandShowingLyrics: island.isMyLyrics
+    readonly property real islandBodyWidth: island.bodyWidth
 
     WlrLayershell.namespace: "qsl-frame"
-    WlrLayershell.layer: (island.wantsOverlay || panelsWantOverlay)
+    WlrLayershell.layer: root.wantsOverlay
         ? WlrLayer.Overlay : WlrLayer.Top
     // 输入面板需要真正的 Wayland 键盘焦点，Qt 才会激活 Fcitx DBus context。
     // 单用 OnDemand + HyprlandFocusGrab 时，快捷键打开面板虽能收到按键，
@@ -111,7 +114,7 @@ PanelWindow {
         enabled: root.wantsKeyboard
         onClicked: Panels.dismissAll()
     }
-    // 独占区由 Exclusions 的四个小窗声明，本窗只管画，所以要 Ignore：
+    // 独占区由 Hyprland 原生 reserved 声明，本窗只管画，所以要 Ignore：
     // 否则它会拿整屏去撑位，把所有应用挤没
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
 

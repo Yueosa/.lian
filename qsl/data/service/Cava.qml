@@ -3,7 +3,8 @@ pragma Singleton
 // ============================================================
 // 音频频谱 — Cava
 // ============================================================
-// cava-relay --stdout → 30 柱 CSV（30fps + 静音帧去重，零 python3 / 零文件 I/O）
+// 纯 Rust cava-relay --stdout（直连 PipeWire @DEFAULT_MONITOR@ + 2048 点 FFT，
+// 零 cava 外部包、零 python3、零文件 I/O，60fps + 静音帧去重）
 // refCount>0 才跑；values 归一 0–1
 //
 // 防泄漏：启动 / 首次 acquire / release→0 清孤儿；清理完成后再拉起 Process，
@@ -31,12 +32,9 @@ Singleton {
     // 清理完成前不拉起子进程
     property bool _procsArmed: false
 
-    // 匹配 python reader / relay / cava 配置的 cava；[q]/[c] 防自匹配 pkill 脚本
+    // 清理可能残留的旧 cava-relay 实例；[c] 防自匹配 pkill 脚本
     readonly property string _orphanCmd:
-        "pkill -f \"/ '[q]sl' / 'cava.bin'\" 2>/dev/null || true; "
-        + "pkill -f '[c]ava-relay' 2>/dev/null || true; "
-        + "pkill -f '[q]sl_cava.conf' 2>/dev/null || true; "
-        + "exit 0"
+        "pkill -f '[c]ava-relay' 2>/dev/null || true; exit 0"
 
     // 计数与进程启停解耦：refCount 无条件增减，_procsArmed 只作「孤儿已清干净」的闸门。
     // 旧写法在 refCount===0 分支不加计数、改由 _armAfterCleanup 强行置 1，

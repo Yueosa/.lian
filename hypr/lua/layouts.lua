@@ -5,9 +5,11 @@
 
 
 -- ============================================================
--- 显示器默认兜底
+-- 显示器默认兜底与壳边框独占区
 --     output = ""  匹配所有未单独声明的显示器
 --     不在此写死 DP-1 / HDMI-A-1 的 mode/position/transform，避免与 kanshi 冲突
+--     reserved 直接向 Hyprland 申报 qsl 顶栏 44px + 三边 8px rail 独占区，
+--     取代原每屏 4 个 1×1 隐形 PanelWindow（双屏直减 8 个常驻 EGL 表面）。
 -- ============================================================
 
 hl.monitor({
@@ -15,6 +17,7 @@ hl.monitor({
     mode = "preferred",
     position = "auto",
     scale = "auto",
+    reserved = { top = 44, right = 8, bottom = 8, left = 8 },
 })
 
 
