@@ -12,6 +12,9 @@ FocusScope {
 
     signal closeRequested()
 
+    property string screenName: ""
+    property int maxWidth: 0
+
     // 与 Island 单例双向同步（避免壳层再套一层 Connections）
     property int currentIndex: Island.hubTabIndex
     // 真正喂给 Loader 的下标。currentIndex 可以先变（岛尺寸立刻跟上），
@@ -97,7 +100,7 @@ FocusScope {
     readonly property int hubChromeBottom: 12
     readonly property int hubChromeSide: 12
 
-    implicitWidth: contentW
+    implicitWidth: root.maxWidth > 0 ? Math.min(contentW, root.maxWidth) : contentW
     implicitHeight: Size.island.hubChromeH + contentH
 
     // Loader 定位时要把隐式尺寸落到真实宽高，否则子页 anchors.fill 会按 0 算
@@ -292,7 +295,7 @@ FocusScope {
     }
     Component {
         id: wallpaperComp
-        WallpaperPage {}
+        WallpaperPage { screenName: root.screenName }
     }
     Component {
         id: weatherComp
@@ -300,6 +303,6 @@ FocusScope {
     }
     Component {
         id: switcherComp
-        SwitcherPage {}
+        SwitcherPage { screenName: root.screenName }
     }
 }

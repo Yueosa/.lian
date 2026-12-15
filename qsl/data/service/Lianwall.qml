@@ -76,10 +76,13 @@ Singleton {
     // 自管一份有序列表，对相邻项调 setWallpaper(path)，壁纸页就是这么做的。
     function switchMode() { _runAction(["lianwall", "switch"]) }
 
-    function setWallpaper(path) {
+    // outputName 为后续 lianwall 支持 per-output 壁纸（--output）预留；当前 CLI 仍全局生效
+    function setWallpaper(path, outputName) {
         const p = String(path || "")
         if (!p.length)
             return
+        // TODO(lianwall): 后端支持 --output 后改为 ["lianwall", "set", "--output", String(outputName), p]
+        void outputName
         _runAction(["lianwall", "set", p])
     }
 

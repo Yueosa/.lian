@@ -16,6 +16,7 @@ import qs.data.service
 FocusScope {
     id: root
 
+    property string screenName: ""
     property int focusIndex: 0
     property var reel: []
 
@@ -53,7 +54,7 @@ FocusScope {
         const i = (appliedIndex() + delta + reel.length) % reel.length
         const it = reel[i]
         if (it && it.path)
-            Lianwall.setWallpaper(it.path)
+            Lianwall.setWallpaper(it.path, root.screenName)
         let steps = i - focusIndex
         const n = reel.length
         if (steps > n / 2)
@@ -231,7 +232,7 @@ FocusScope {
     function activateFocused() {
         const it = focusedItem
         if (it && it.path)
-            Lianwall.setWallpaper(it.path)
+            Lianwall.setWallpaper(it.path, root.screenName)
         punchScale = 1
         punchAnim.restart()
     }
@@ -403,7 +404,9 @@ FocusScope {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: Lianwall.modeLabel + "模式 · " + (Lianwall.engine || "--")
+                    text: (HyprService.multiMonitor && root.screenName.length > 0
+                            ? ("目标 " + root.screenName + "（全局同步） · ") : "")
+                        + Lianwall.modeLabel + "模式 · " + (Lianwall.engine || "--")
                         + " · 本页 " + root.reel.length
                         + " · 锁定 " + Lianwall.lockedCount
                     color: ThemeColors.textMuted

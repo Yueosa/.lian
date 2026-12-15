@@ -37,10 +37,11 @@ PanelWindow {
     readonly property int barHeight: Size.island.collapsedH
     readonly property int railThickness: 8
 
-    // 多屏只让主屏抢键盘、挂侧栏与灵动岛，否则 Exclusive 互抢，Esc 无处可去。
-    // 优先匹配 config.json 的 display.primaryMonitor（如 "DP-1"），未配置或
-    // 该屏未接入时退回 Quickshell.screens[0]，确保单屏/拔线时面板永不失联。
-    readonly property bool isKeyOwner: {
+    // 主屏判定：优先匹配 config.json 的 display.primaryMonitor（如 "DP-1"），
+    // 未配置或未接入时退回 Quickshell.screens[0]，决定完整顶栏/完整一级岛的归属。
+    readonly property string screenName: modelData ? String(modelData.name || "") : ""
+
+    readonly property bool isPrimary: {
         const screens = Quickshell.screens
         if (!screens || screens.length === 0)
             return false
@@ -54,8 +55,23 @@ PanelWindow {
         return modelData === screens[0]
     }
 
-    readonly property bool secondaryMinimal: !root.isKeyOwner && Size.display.secondaryMinimal
-    readonly property bool showIsland: !root.secondaryMinimal
+    // 焦点跟随面板宿主屏：优先匹配 Panels.hostScreen（唤出面板时锁存的焦点屏），
+    // 未锁存或该屏已拔出时回退到 isPrimary，保证单屏/热插拔永不失联。
+    readonly property bool isPanelHost: {
+        const screens = Quickshell.screens
+        if (!screens || screens.length === 0)
+            return false
+        const target = Panels.hostScreen
+        if (target.length > 0) {
+            for (let i = 0; i < screens.length; ++i) {
+                if (screens[i] && screens[i].name === target)
+                    return modelData === screens[i]
+            }
+        }
+        return root.isPrimary
+    }
+
+    readonly property bool isSecondary: !root.isPrimary && Size.display.secondaryMinimal
 
     anchors {
         top: true
@@ -67,20 +83,16 @@ PanelWindow {
     color: "transparent"
     exclusiveZone: -1
 
-    // 岛与面板在副屏极简模式下不挂载，诉求统一过 Loader 取
-    readonly property bool islandWantsOverlay: islandLoader.item
-        ? islandLoader.item.wantsOverlay : false
-    readonly property bool islandWantsKeyboard: islandLoader.item
-        ? islandLoader.item.wantsKeyboard : false
+    // 岛与面板诉求向上归并：每块屏均有岛（副屏轻量态）；面板只在 isPanelHost 挂载
     readonly property bool panelsWantOverlay: panelsLoader.item
         ? panelsLoader.item.wantsOverlay : false
     readonly property bool panelsWantKeyboard: panelsLoader.item
         ? panelsLoader.item.wantsKeyboard : false
 
-    readonly property bool wantsKeyboard: islandWantsKeyboard || panelsWantKeyboard
+    readonly property bool wantsKeyboard: island.wantsKeyboard || panelsWantKeyboard
 
     WlrLayershell.namespace: "qsl-frame"
-    WlrLayershell.layer: (islandWantsOverlay || panelsWantOverlay)
+    WlrLayershell.layer: (island.wantsOverlay || panelsWantOverlay)
         ? WlrLayer.Overlay : WlrLayer.Top
     // 输入面板需要真正的 Wayland 键盘焦点，Qt 才会激活 Fcitx DBus context。
     // 单用 OnDemand + HyprlandFocusGrab 时，快捷键打开面板虽能收到按键，
@@ -111,7 +123,7 @@ PanelWindow {
         Region { item: rails.leftRail }
         Region { item: rails.rightRail }
         Region { item: rails.bottomRail }
-        Region { item: islandLoader.item ? islandLoader.item.hitBox : null }
+        Region { item: island.hitBox }
         Region { item: panelsLoader.item ? panelsLoader.item.leftbarHitBox : null }
         Region { item: panelsLoader.item ? panelsLoader.item.rightbarHitBox : null }
         Region { item: panelsLoader.item ? panelsLoader.item.notifHitBox : null }
@@ -125,7 +137,10 @@ PanelWindow {
     Bar {
         id: bar
         screen: root.screen
-        minimal: root.secondaryMinimal
+        secondary: root.isSecondary
+        islandFused: root.isSecondary && island.hubShaped
+        islandLeftX: island.leftEdgeX
+        islandTargetLeftX: island.targetLeftEdgeX
         width: root.width
         height: root.barHeight
     }
@@ -140,25 +155,28 @@ PanelWindow {
         thickness: root.railThickness
     }
 
-    // 岛压在顶栏之上：Hub 展开时它那层「点空白关闭」的面要能盖住段，
-    // 这是合并前岛窗在 Overlay 层的既有行为；副屏极简模式不挂载
-    Loader {
-        id: islandLoader
+    // 岛压在顶栏之上：主屏居中全功能；副屏靠右上角贴边接管顶栏右段（平时轻量时钟，
+    // 点击或焦点在副屏按 Alt+Tab / Super+Tab 时从右侧向左下展开 Hub）。
+    IslandShell {
+        id: island
         anchors.fill: parent
         z: 10
-        active: root.showIsland
-        sourceComponent: IslandShell {
-            isKeyOwner: root.isKeyOwner
-        }
+        screenName: root.screenName
+        isPrimary: root.isPrimary
+        lightweight: root.isSecondary
+        dockRight: root.isSecondary
+        barLeftWidth: bar.leftSeg.width
     }
 
-    // C/V/N 压在岛之上：合并前它们在 Overlay 层、岛在 Top，就是这个次序
+    // 侧栏与快捷面板压在岛之上，跟随 Panels.hostScreen 挂在当前焦点屏
     Loader {
         id: panelsLoader
         anchors.fill: parent
         z: 20
-        active: root.isKeyOwner
-        sourceComponent: FramePanels {}
+        active: root.isPanelHost
+        sourceComponent: FramePanels {
+            screenName: root.screenName
+        }
     }
 
     // 框边水波。z 压在**所有租户之下**（顶栏、rail、岛、面板）。
@@ -186,10 +204,8 @@ PanelWindow {
         railThickness: root.railThickness
         barHeight: root.barHeight
         leftSegWidth: bar.leftSeg.width
-        rightSegWidth: bar.hasRightSeg ? bar.rightSeg.width : 0
-        // 只有主屏那份放波：面板本来就只在主屏，别的屏不该跟着抖。
-        // 以前这条写在一个 onOpened 的 Connections 里（水波靠信号触发），现在
-        // 水波直接读 Panels.railSlots 自己决定，所以门禁也得挪进它的输入
-        keyOwner: root.isKeyOwner
+        rightSegWidth: bar.hasRightSeg ? bar.rightSeg.width : island.dockedRightWidth
+        // 只有当前面板宿主屏放水波：在副屏开面板时，水波也在副屏边框荡开
+        keyOwner: root.isPanelHost
     }
 }

@@ -44,9 +44,16 @@ Singleton {
 
     // 直接转发 Quickshell 的 ObjectModel。它本来就是增量模型（不是每次求值都
     // 新建的数组），Repeater 绑它不会整树重建，所以没有理由再包一层。
+    // 注意：Quickshell ObjectModel 只有 .values（没有 .count），用 .values.length！
     readonly property var workspaces: Hyprland.workspaces
     readonly property var focusedWorkspace: Hyprland.focusedWorkspace
-    readonly property bool multiMonitor: Hyprland.monitors.count > 1
+    readonly property bool multiMonitor:
+        ((Hyprland.monitors && Hyprland.monitors.values)
+            ? Hyprland.monitors.values.length : 0) > 1
+        || (Quickshell.screens && Quickshell.screens.length > 1)
+    readonly property string focusedMonitorName:
+        (Hyprland.focusedMonitor && Hyprland.focusedMonitor.name)
+            ? String(Hyprland.focusedMonitor.name) : ""
 
     // id 有三个可能的出处，逐个退。返回 -1 表示问不出来。
     function workspaceId(ws) {
@@ -77,7 +84,13 @@ Singleton {
     }
 
     function workspaceMonitorName(ws) {
-        return (ws && ws.monitor && ws.monitor.name) ? String(ws.monitor.name) : ""
+        if (!ws)
+            return ""
+        if (ws.monitor && ws.monitor.name)
+            return String(ws.monitor.name)
+        if (ws.lastIpcObject && ws.lastIpcObject.monitor)
+            return String(ws.lastIpcObject.monitor)
+        return ""
     }
 
     function workspaceFocused(ws) {
@@ -91,19 +104,90 @@ Singleton {
 
     function activeWorkspaceForScreen(screenName) {
         const name = String(screenName || "")
-        if (name.length > 0 && Hyprland.monitors && Hyprland.monitors.values) {
-            const mons = Hyprland.monitors.values
-            for (let i = 0; i < mons.length; ++i) {
-                const m = mons[i]
-                if (m && m.name === name && m.activeWorkspace)
-                    return m.activeWorkspace
+        if (name.length > 0) {
+            if (Hyprland.monitors && Hyprland.monitors.values) {
+                const mons = Hyprland.monitors.values
+                for (let i = 0; i < mons.length; ++i) {
+                    const m = mons[i]
+                    if (m && m.name === name && m.activeWorkspace)
+                        return m.activeWorkspace
+                }
+            }
+            if (Hyprland.workspaces && Hyprland.workspaces.values) {
+                const wss = Hyprland.workspaces.values
+                for (let i = 0; i < wss.length; ++i) {
+                    const w = wss[i]
+                    if (w && w.active && workspaceMonitorName(w) === name)
+                        return w
+                }
             }
         }
         return Hyprland.focusedWorkspace
     }
 
+    // 工作区布局模式（dwindle / scrolling）：来自 Hyprland workspaces JSON 的 tiledLayout。
+    // workspace_rule 改布局不一定发 workspace 事件，由 layoutRevision + refreshLayouts()
+    // 和 Super+S 侧 IPC 一起拉齐，零常驻轮询。
+    property int layoutRevision: 0
+
+    function workspaceLayout(ws) {
+        const rev = root.layoutRevision
+        if (rev >= 0 && ws && ws.lastIpcObject && ws.lastIpcObject.tiledLayout)
+            return String(ws.lastIpcObject.tiledLayout).toLowerCase()
+        return "dwindle"
+    }
+
+    function refreshLayouts() {
+        Hyprland.refreshWorkspaces()
+        layoutRefreshTimer.restart()
+    }
+
+    function toggleWorkspaceLayout(ws) {
+        const id = workspaceId(ws)
+        if (id < 0)
+            return
+        const cur = workspaceLayout(ws)
+        const next = (cur === "scrolling") ? "dwindle" : "scrolling"
+        luaEval("hl.workspace_rule({ workspace = '" + id + "', layout = '" + next + "' })")
+        layoutSyncTimer.restart()
+    }
+
+    Timer {
+        id: layoutRefreshTimer
+        interval: 80
+        repeat: false
+        onTriggered: root.layoutRevision += 1
+    }
+
+    Timer {
+        id: layoutSyncTimer
+        interval: 60
+        repeat: false
+        onTriggered: root.refreshLayouts()
+    }
+
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (!event || !event.name)
+                return
+            const n = String(event.name)
+            if (n === "configreloaded" || n === "workspace" || n === "workspacev2"
+                    || n === "focusedmon" || n === "focusedmonv2"
+                    || n === "createworkspace" || n === "createworkspacev2") {
+                layoutSyncTimer.restart()
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        root.refreshLayouts()
+        root._rememberActiveWindow()
+    }
+
     function workspaceWindowCount(ws) {
-        return (ws && ws.toplevels) ? ws.toplevels.count : 0
+        return (ws && ws.toplevels && ws.toplevels.values)
+            ? ws.toplevels.values.length : 0
     }
 
     // 点工作区指示器：对象自己有 activate()，不必绕 hyprctl
@@ -215,7 +299,7 @@ Singleton {
         if (!w)
             return false
         const ws = focusedWorkspace
-        if (ws && ws.toplevels && ws.toplevels.count <= 0)
+        if (ws && workspaceWindowCount(ws) <= 0)
             return false
         const fid = focusedWorkspaceId
         const aid = _activeWorkspaceId()
@@ -226,6 +310,61 @@ Singleton {
 
     readonly property string activeTitle:
         hasActiveWindow ? (activeWindow.title || "") : ""
+
+    // 按工作区实时记录最近一次真正获得焦点的窗口地址：
+    // 跨屏切焦点瞬间 ws.lastIpcObject.lastwindowtitle 还没来得及被 refreshWorkspaces 刷新，
+    // 直接回退它会闪回该工作区更早的窗口再在 ~140ms 后跳回；用活地址查 ws.toplevels 零延迟且跟随实时标题。
+    property var _lastWinAddrByWs: ({})
+
+    function _rememberActiveWindow() {
+        if (!root.hasActiveWindow || !root.activeWindow)
+            return
+        const wid = root._activeWorkspaceId()
+        const addr = root.windowAddress(root.activeWindow)
+        if (wid >= 0 && addr.length > 0 && root._lastWinAddrByWs[wid] !== addr) {
+            const next = Object.assign({}, root._lastWinAddrByWs)
+            next[wid] = addr
+            root._lastWinAddrByWs = next
+        }
+    }
+
+    onActiveWindowChanged: _rememberActiveWindow()
+    onHasActiveWindowChanged: _rememberActiveWindow()
+    onFocusedWorkspaceIdChanged: _rememberActiveWindow()
+
+    // 按屏取该屏当前可见工作区的活动窗口标题：
+    //   - 全局焦点窗就在本屏该工作区 → 用活对象的实时 title
+    //   - 否则优先找本工作区实时记住的最近焦点窗（活对象，标题实时更新、零闪烁）
+    //   - 首次尚未交互过的工作区 → 退到 workspaces IPC 快照的 lastwindowtitle，再退到首窗 title
+    //   - 空工作区 → 空串（UI 显示 Desktop）
+    function activeTitleForScreen(screenName) {
+        const rev = root.layoutRevision
+        const name = String(screenName || "")
+        if (!name.length)
+            return activeTitle
+        const ws = activeWorkspaceForScreen(name)
+        if (!ws)
+            return activeTitle
+        const wid = workspaceId(ws)
+        if (hasActiveWindow && wid >= 0 && _activeWorkspaceId() === wid)
+            return activeWindow.title || ""
+        const count = workspaceWindowCount(ws)
+        if (count <= 0)
+            return ""
+        const rememberedAddr = (wid >= 0) ? String(_lastWinAddrByWs[wid] || "") : ""
+        if (rememberedAddr.length > 0 && ws.toplevels && ws.toplevels.values) {
+            const vals = ws.toplevels.values
+            for (let i = 0; i < vals.length; ++i) {
+                if (windowAddress(vals[i]) === rememberedAddr)
+                    return windowTitle(vals[i])
+            }
+        }
+        if (rev >= 0 && ws.lastIpcObject && ws.lastIpcObject.lastwindowtitle)
+            return String(ws.lastIpcObject.lastwindowtitle)
+        if (ws.toplevels && ws.toplevels.values && ws.toplevels.values.length > 0)
+            return windowTitle(ws.toplevels.values[0])
+        return ""
+    }
 
     // ============================================================
     // 按工作区分组的窗口清单（切换器用）
@@ -258,10 +397,25 @@ Singleton {
         return out
     }
 
-    // 活动窗口落在 windowGroups 的哪一格。先按地址找具体那个窗；找不到就退到
+    // 按屏幕过滤窗口分组（Switcher 默认本屏视角用）；screenName 为空则返回全量
+    function windowGroupsForScreen(screenName) {
+        const name = String(screenName || "")
+        const all = windowGroups
+        if (!name.length)
+            return all
+        const out = []
+        for (let i = 0; i < all.length; ++i) {
+            if (workspaceMonitorName(all[i].ws) === name)
+                out.push(all[i])
+        }
+        return out
+    }
+
+    // 活动窗口落在指定分组列表的哪一格。先按地址找具体那个窗；找不到就退到
     // 「焦点工作区那一组的第一个」；再找不到就第 0 组。
-    function locateActive() {
-        const groups = windowGroups
+    function locateActiveInGroups(groups) {
+        if (!groups || groups.length === 0)
+            return { group: 0, item: 0 }
         const addr = windowAddress(activeWindow)
         if (addr.length) {
             for (let i = 0; i < groups.length; ++i) {
@@ -278,6 +432,10 @@ Singleton {
                 return { group: i, item: 0 }
         }
         return { group: 0, item: 0 }
+    }
+
+    function locateActive() {
+        return locateActiveInGroups(windowGroups)
     }
 
     // ============================================================

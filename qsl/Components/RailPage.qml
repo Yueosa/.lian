@@ -47,10 +47,13 @@ Item {
     // 工具页靠它切芯片：旧卡下降沿立刻收、新卡马上派生——芯片切换是人为
     // 动作，不是数据抖一帧，不该为防抖付 280ms 迟滞。pages[page] 里配 0
 
-    // 每页宽度（pages[page].width 覆盖全局 containerWidth）：
-    // 页面饭量不同，时间窄、系统宽
-    readonly property int pageWidth: (pages[page] && pages[page].width)
-        ? pages[page].width : containerWidth
+    // 每页宽度（pages[page].width 覆盖全局 containerWidth），按屏宽夹逼避免窄/竖屏溢出
+    readonly property int pageWidth: {
+        const raw = (pages[page] && pages[page].width)
+            ? pages[page].width : containerWidth
+        return (parent && parent.width > 0)
+            ? Math.min(raw, Math.max(280, parent.width - 48)) : raw
+    }
     // 见上方「占位上升沿防抖窗口」的注释
     readonly property int shownRiseMs:
         (pages[page] && pages[page].shownRiseMs !== undefined)

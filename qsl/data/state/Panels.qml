@@ -48,10 +48,76 @@ pragma Singleton
 //   evicted(id)        被挤掉的面板收到自己的 id，自行关窗
 // ============================================================
 
+import QtQuick
 import Quickshell
+import qs.data.service
 
 Singleton {
     id: root
+
+    // ============================================================
+    // 焦点跟随宿主屏（多屏）
+    //   hostScreen:        期望挂载 FramePanels 的屏幕名（空串 = 回退主屏）
+    //   mountedHostScreen: 当前已真正挂好 FramePanels 的屏幕名（由 FramePanels 上报）
+    //   dispatch() 收到任意面板 IPC 时按当前焦点屏锁存 hostScreen；切屏时先收起
+    //   旧屏已开面板，等目标屏 FramePanels 挂载完成再立即派发命令。
+    // ============================================================
+    property string hostScreen: ""
+    property string mountedHostScreen: ""
+    property var _pendingCmd: null
+
+    signal command(string target, string action, string arg)
+
+    Timer {
+        id: dispatchFallbackTimer
+        interval: 60
+        repeat: false
+        onTriggered: root._flushPending()
+    }
+
+    function _flushPending() {
+        const cmd = root._pendingCmd
+        if (!cmd)
+            return
+        root._pendingCmd = null
+        dispatchFallbackTimer.stop()
+        root.command(cmd.target, cmd.action, cmd.arg)
+    }
+
+    onMountedHostScreenChanged: {
+        if (_pendingCmd && mountedHostScreen.length > 0
+                && (hostScreen === "" || mountedHostScreen === hostScreen)) {
+            Qt.callLater(root._flushPending)
+        }
+    }
+
+    function dispatch(target, action, arg) {
+        const t = String(target || "")
+        const a = String(action || "")
+        const v = String(arg || "")
+        if (!t)
+            return
+
+        // 关闭/失焦只在当前宿主屏收尾，不把面板拖去别的屏
+        if (a === "close" || a === "blur") {
+            command(t, a, v)
+            return
+        }
+
+        const focused = HyprService.focusedMonitorName
+        if (focused.length > 0 && focused !== mountedHostScreen) {
+            if (stack.length > 0)
+                dismissAll()
+            hostScreen = focused
+            _pendingCmd = { target: t, action: a, arg: v }
+            dispatchFallbackTimer.restart()
+            return
+        }
+
+        if (focused.length > 0 && hostScreen !== focused)
+            hostScreen = focused
+        command(t, a, v)
+    }
 
     // { 组名: 面板 id }。整体替换而不是原地改键——var 属性原地改不发通知
     property var actives: ({})

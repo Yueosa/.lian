@@ -12,9 +12,10 @@ import qs.data.state
 Item {
     id: root
 
+    property string screenName: ""
     readonly property int pillHeight: 36
     readonly property int hPad: 12
-    readonly property int titleMax: 250
+    property int titleMax: 250
 
     implicitHeight: pillHeight
     implicitWidth: displayWidth
@@ -44,11 +45,33 @@ Item {
         type: Anim.SpatialFast
     }
 
-    Component.onCompleted: displayWidth = contentWidth
+    Component.onCompleted: {
+        activeTitle = rawTitle
+        displayWidth = contentWidth
+    }
 
-    // 「活动窗口到底算不算存在」那套判断（换工作区后 activeToplevel 还指着旧窗）
-    // 在 HyprService 里，这里只负责把空串显示成 Desktop
-    readonly property string activeTitle: HyprService.activeTitle || "Desktop"
+    // 按屏取该屏当前工作区的活动窗口名；未传 screenName 时回退全局焦点窗
+    readonly property string rawTitle:
+        (root.screenName.length > 0
+            ? HyprService.activeTitleForScreen(root.screenName)
+            : HyprService.activeTitle) || "Desktop"
+
+    property string activeTitle: ""
+
+    // 80ms 防抖：吞掉跨屏移鼠擦过邻窗或切焦点瞬间的短暂抖动，避免药丸来回伸缩
+    Timer {
+        id: titleDebounce
+        interval: 80
+        repeat: false
+        onTriggered: root.activeTitle = root.rawTitle
+    }
+
+    onRawTitleChanged: {
+        if (root.activeTitle.length === 0)
+            root.activeTitle = root.rawTitle
+        else
+            titleDebounce.restart()
+    }
 
     Rectangle {
         anchors.fill: parent

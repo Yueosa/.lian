@@ -17,7 +17,7 @@
 //   - 一级无左/右键；无 L2 媒体卡
 //
 // 关岛：FocusScope 吃 Esc；Hub 时全屏 hitBox + 点空白关闭。
-// 仅主屏申请键盘，避免多屏抢键导致 Esc 落到黑洞。
+// 仅当前展开 Hub 的那一屏申请键盘，避免多屏抢键导致 Esc 落到黑洞。
 
 import QtQuick
 import qs.Components
@@ -26,24 +26,53 @@ import qs.data.state
 Item {
     id: root
 
-    // 多屏只让第一块抢键盘，否则 Exclusive 互抢，Esc 无处可去。由框窗传入
-    required property bool isKeyOwner
+    // 所在屏幕标识与角色：主屏居中完整形态；副屏靠右上角贴边（接管顶栏右段），
+    // 平时轻量时钟，点它或焦点在副屏按快捷键时从右侧向左下展开 Hub。
+    required property string screenName
+    property bool isPrimary: true
+    property bool lightweight: false
+    property bool dockRight: false
+    // 左栏当前右沿 x（FrameWindow 传入），用于精确同步双顶耳淡出与倒 L 内凹肘角显现
+    property real barLeftWidth: 0
 
     // 焦点栈里的身份。互斥组 "center"（见 Panels）：将来 A=启动器同区
     readonly property string panelId: "qsl-island"
     readonly property string panelGroup: "center"
 
+    readonly property bool isMyHub: Island.isHubOnScreen(root.screenName, root.isPrimary)
+    readonly property bool isMyReminder: !root.lightweight && Island.isReminderMode
+    readonly property bool isMyNotif: !root.lightweight && Island.isNotifMode
+    readonly property bool isMyLyrics: !root.lightweight && Island.isLyricsMode
+    readonly property bool isMyCollapsed: !isMyHub && !isMyReminder && !isMyNotif && !isMyLyrics
+    readonly property int railPad: root.dockRight ? 8 : 0
+    // 竖/窄副屏 Hub 等比收紧至 0.85x，既保持五页内部卡片比例无损，又留出左栏与桌面呼吸空间
+    readonly property real hubScale: root.dockRight ? 0.85 : 1.0
+    readonly property int maxHubWidth: root.dockRight
+        ? Math.max(360, root.width - 32)
+        : Math.max(360, root.width - 48)
+    // 给副屏 RailRipple 当顶栏右段宽：收起态跟实宽，展开态保底收起宽避免水波路径跳变
+    readonly property real dockedRightWidth: root.dockRight
+        ? (root.isMyCollapsed ? body.width : Size.island.collapsedW + root.railPad)
+        : 0
+    // 岛体左立边实时屏幕 x 与目标屏幕 x，供副屏 Bar 精确同步融合与窗口名上限
+    readonly property real leftEdgeX: maskContainer.x + body.x
+    readonly property real targetLeftEdgeX: root.dockRight
+        ? Math.max(0, root.width - body.targetW)
+        : 0
+
     // ---- 报给 FrameWindow 的三项窗口级诉求 ----
     // Hub 卸载前保持 Overlay，避免关岛瞬间 Overlay→Top 闪一帧
-    readonly property bool wantsOverlay: Island.showHub || Island.overlayLayer || hubMounted
-    readonly property bool wantsKeyboard: (Island.showHub || hubMounted) && isKeyOwner
+    readonly property bool wantsOverlay: root.isMyHub
+        || (!root.lightweight && Island.overlayLayer) || hubMounted
+    readonly property bool wantsKeyboard: root.isMyHub || hubMounted
     // Hub 全屏可点关；收起只命中岛体
     readonly property Item hitBox: hitBoxRegion
 
     readonly property int earRadius: Size.island.earRadius
 
-    // Hub 视觉保活：showHub=false 后仍挂载至 morph 结束，先淡出再拆
-    property bool hubMounted: Island.showHub
+    // Hub 视觉保活：isMyHub=false 后仍挂载至 morph 结束，先淡出再拆
+    property bool hubMounted: root.isMyHub
+    property bool _claimedPanel: false
     Timer {
         id: hubUnmountTimer
         interval: 360
@@ -58,13 +87,10 @@ Item {
     // 到的"展开时抖一下"）。所以先建内容，等一个真正的帧边界再放行目标值：
     // 起跑晚一帧，但起跑点是对的。
     property bool hubShaped: false
-    // 条件必须挂 showHub 而不是 hubMounted：关岛时 hubMounted 还要留 360ms 做
-    // 淡出，只看 hubMounted 的话闸门会在收起动画刚起步时又自己合上，岛就再也
-    // 收不回去了
     // 要等两帧：第一帧就是被同步创建堵住的那帧，在它上面起跑等于起点还是脏的
     property int _shapeFrames: 0
     FrameAnimation {
-        running: Island.showHub && root.hubMounted && !root.hubShaped
+        running: root.isMyHub && root.hubMounted && !root.hubShaped
         onTriggered: {
             root._shapeFrames += 1
             if (root._shapeFrames >= 2)
@@ -74,31 +100,32 @@ Item {
 
     Item {
         id: hitBoxRegion
-        x: Island.showHub ? 0 : maskContainer.x
-        y: Island.showHub ? 0 : maskContainer.y
-        width: Island.showHub ? root.width : maskContainer.width
-        height: Island.showHub ? root.height : maskContainer.height
+        x: root.isMyHub ? 0 : maskContainer.x
+        y: root.isMyHub ? 0 : maskContainer.y
+        width: root.isMyHub ? root.width : maskContainer.width
+        height: root.isMyHub ? root.height : maskContainer.height
     }
 
     // 按键作用域
-    // 注意：不能 enabled: showHub，否则一级 toast/悬停全部收不到指针
+    // 注意：不能 enabled: isMyHub，否则一级 toast/悬停全部收不到指针
     FocusScope {
         id: keyScope
         anchors.fill: parent
         // 栈顶条件：合并框窗只有一个 activeFocusItem，而 Hub 开着时还能开 C/V
         // （不同区域，不互斥）。谁响应 Esc 由 Panels 的焦点栈裁决
-        focus: Island.showHub && root.isKeyOwner
-            && Panels.keyboardOwner === root.panelId
+        focus: root.isMyHub && Panels.keyboardOwner === root.panelId
 
         Keys.priority: Keys.BeforeItem
         Keys.onPressed: (event) => {
+            if (!root.isMyHub)
+                return
             if (event.key === Qt.Key_Escape) {
                 Island.closeHub()
                 event.accepted = true
                 return
             }
             // Switcher：Enter 在壳层处理，避免子页 Keys/Shortcut 双触
-            if (Island.showHub && Island.hubTabIndex === 4
+            if (Island.hubTabIndex === 4
                 && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
                 Island.activateSwitcherFocus()
                 event.accepted = true
@@ -121,28 +148,51 @@ Item {
         // Hub 时点岛外空白关闭
         MouseArea {
             anchors.fill: parent
-            enabled: Island.showHub
+            enabled: root.isMyHub
             onClicked: Island.closeHub()
         }
 
         // ---------- 可视岛 ----------
         Item {
             id: maskContainer
-            anchors.top: parent.top
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: body.width + root.earRadius * 2
+            x: root.dockRight
+                ? (parent.width - width)
+                : Math.round((parent.width - width) / 2)
+            y: 0
+            width: body.width + (root.dockRight ? root.earRadius : root.earRadius * 2)
             height: body.height
             z: 1
 
+            // 顶左耳（与 Bar 顶右耳共用同一条物理间隙公式，合拢最后 32px 同步淡出、绝不叠画）
             EarCanvas {
                 anchors.right: body.left
                 anchors.top: body.top
                 width: root.earRadius
                 height: root.earRadius
                 fillColor: ThemeColors.background
+                opacity: (root.dockRight && root.barLeftWidth > 0)
+                    ? Math.max(0, Math.min(1, (root.leftEdgeX - root.barLeftWidth) / 32))
+                    : 1
+                visible: opacity > 0.01
+            }
+
+            // 液态倒 L 内凹肘角：仅当左栏已真正跨过岛左沿贴合（零悬空）且岛高越过顶栏后显现
+            EarCanvas {
+                anchors.right: body.left
+                y: Size.island.collapsedH
+                width: root.earRadius
+                height: root.earRadius
+                corner: EarCanvas.TopLeft
+                fillColor: ThemeColors.background
+                opacity: (root.dockRight && root.hubShaped
+                    && root.barLeftWidth >= root.leftEdgeX
+                    && body.height >= Size.island.collapsedH + root.earRadius) ? 1 : 0
+                visible: opacity > 0.01
+                Behavior on opacity { Anim { type: Anim.EffectsFast } }
             }
 
             EarCanvas {
+                visible: !root.dockRight
                 anchors.left: body.right
                 anchors.top: body.top
                 width: root.earRadius
@@ -151,62 +201,87 @@ Item {
                 fillColor: ThemeColors.background
             }
 
+            // 右贴边形态展开超出顶栏高时，底边与右 8px rail 交汇处的内凹衔接耳
+            EarCanvas {
+                visible: root.dockRight && body.height > Size.island.collapsedH + 2
+                x: maskContainer.width - 8 - 14
+                y: body.height
+                width: 14
+                height: 14
+                corner: EarCanvas.TopLeft
+                fillColor: ThemeColors.background
+            }
+
             Item {
                 id: body
-                anchors.top: parent.top
-                anchors.horizontalCenter: parent.horizontalCenter
+                x: root.earRadius
+                y: 0
                 clip: true
                 z: 100
 
                 readonly property bool hovered: islandMouse.containsMouse
-                readonly property int hoverGrowW: Island.isCollapsedMode && hovered ? 16 : 0
-                readonly property int hoverGrowH: Island.isCollapsedMode && hovered ? 6 : 0
+                readonly property int hoverGrowW: root.isMyCollapsed && hovered
+                    ? (root.dockRight ? 12 : 16) : 0
+                // 右贴边形态收起态不向下涨高，保证和右上 14×14 框角耳严丝合缝
+                readonly property int hoverGrowH: root.isMyCollapsed && hovered
+                    ? (root.dockRight ? 0 : 6) : 0
 
                 readonly property int hubFallbackW: {
+                    let w = Size.island.overviewWidth
                     switch (Island.hubTabIndex) {
-                    case 1: return Size.island.mediaWidth
-                    case 2: return Size.island.wallpaperWidth
-                    case 3: return Size.island.weatherWidth
-                    case 4: return Size.island.switcherWidth
-                    default: return Size.island.overviewWidth
+                    case 1: w = Size.island.mediaWidth; break
+                    case 2: w = Size.island.wallpaperWidth; break
+                    case 3: w = Size.island.weatherWidth; break
+                    case 4: w = Size.island.switcherWidth; break
+                    default: w = Size.island.overviewWidth; break
                     }
+                    return Math.min(Math.round(w * root.hubScale) + root.railPad, root.maxHubWidth)
                 }
                 readonly property int hubFallbackH: {
                     // 与 HubContent.implicitHeight 同一条式子（chrome 收在令牌里）
                     const chrome = Size.island.hubChromeH
+                    let h = chrome + Size.island.overviewHeight
                     switch (Island.hubTabIndex) {
-                    case 1: return chrome + Size.island.mediaHeight
-                    case 2: return chrome + Size.island.wallpaperHeight
-                    case 3: return chrome + Size.island.weatherHeight
-                    case 4: return chrome + Size.island.switcherHeight
-                    default: return chrome + Size.island.overviewHeight
+                    case 1: h = chrome + Size.island.mediaHeight; break
+                    case 2: h = chrome + Size.island.wallpaperHeight; break
+                    case 3: h = chrome + Size.island.weatherHeight; break
+                    case 4: h = chrome + Size.island.switcherHeight; break
+                    default: h = chrome + Size.island.overviewHeight; break
                     }
+                    return Math.round(h * root.hubScale)
                 }
 
-                // 这里读 hubShaped 而不是 Island.isHubMode：见 hubShaped 的说明，
+                // 这里读 hubShaped 而不是 isMyHub：见 hubShaped 的说明，
                 // 内容还没建完就改目标值，动画会从中途开始
                 readonly property int targetW: root.hubShaped
-                    ? (hubLoader.item ? hubLoader.item.implicitWidth : hubFallbackW)
-                    : Island.isReminderMode ? Size.island.reminderW
-                    : Island.isLyricsMode
+                    ? Math.min((hubLoader.item
+                        ? Math.round(hubLoader.item.implicitWidth * root.hubScale) + root.railPad
+                        : hubFallbackW),
+                               root.maxHubWidth)
+                    : root.isMyReminder ? Size.island.reminderW
+                    : root.isMyLyrics
                         ? (lyricsLoader.item
                             ? Math.round(lyricsLoader.item.implicitWidth)
                             : Size.island.lyricsW)
-                    : Island.isNotifMode ? Size.island.notifW
-                    : (Size.island.collapsedW + hoverGrowW)
+                    : root.isMyNotif ? Size.island.notifW
+                    : (Size.island.collapsedW + root.railPad + hoverGrowW)
 
                 readonly property int targetH: root.hubShaped
-                    ? (hubLoader.item ? hubLoader.item.implicitHeight : hubFallbackH)
-                    : Island.isReminderMode ? Size.island.reminderH
-                    : Island.isLyricsMode ? Size.island.lyricsH
-                    : Island.isNotifMode ? Island.notifH
+                    ? (hubLoader.item
+                        ? Math.round(hubLoader.item.implicitHeight * root.hubScale)
+                        : hubFallbackH)
+                    : root.isMyReminder ? Size.island.reminderH
+                    : root.isMyLyrics ? Size.island.lyricsH
+                    : root.isMyNotif ? Island.notifH
                     : (Size.island.collapsedH + hoverGrowH)
 
-                readonly property int targetR: (root.hubShaped || Island.isReminderMode || Island.isLyricsMode || Island.isNotifMode)
-                    ? Math.round(24 * Size.islandScale)
-                    : (Island.isCollapsedMode && hovered
-                        ? Math.round(18 * Size.islandScale)
-                        : Math.round(16 * Size.islandScale))
+                readonly property int targetR: root.dockRight
+                    ? (root.isMyCollapsed ? 22 : Math.round(24 * Size.islandScale))
+                    : ((root.hubShaped || root.isMyReminder || root.isMyLyrics || root.isMyNotif)
+                        ? Math.round(24 * Size.islandScale)
+                        : (root.isMyCollapsed && hovered
+                            ? Math.round(18 * Size.islandScale)
+                            : Math.round(16 * Size.islandScale)))
 
                 width: targetW
                 height: targetH
@@ -227,48 +302,51 @@ Item {
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: body.radius
+                    topLeftRadius: 0
+                    topRightRadius: 0
+                    bottomLeftRadius: body.radius
+                    bottomRightRadius: root.dockRight ? 0 : body.radius
                     color: ThemeColors.background
-
-                    Rectangle {
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        height: parent.radius
-                        color: parent.color
-                    }
                 }
 
                 // 挡住外层「点空白关闭」，避免点 Hub 内容也关
                 MouseArea {
                     anchors.fill: parent
-                    enabled: Island.showHub
+                    enabled: root.isMyHub
                     onClicked: {}
                 }
 
                 MouseArea {
                     id: islandMouse
                     anchors.fill: parent
-                    enabled: !Island.isNotifMode
+                    enabled: !root.isMyNotif && !root.isMyHub
                     hoverEnabled: true
-                    acceptedButtons: Qt.NoButton
+                    acceptedButtons: (root.dockRight && root.isMyCollapsed)
+                        ? Qt.LeftButton : Qt.NoButton
+                    cursorShape: (root.dockRight && root.isMyCollapsed)
+                        ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: {
+                        if (root.dockRight && root.isMyCollapsed)
+                            Island.hub(root.screenName)
+                    }
                     onContainsMouseChanged: {
-                        if (Island.showLyrics || Island.autoLyrics)
+                        if (!root.lightweight && (Island.showLyrics || Island.autoLyrics))
                             Island.lyricsHoverRestore = containsMouse
                     }
                 }
 
                 Loader {
                     anchors.fill: parent
-                    anchors.margins: 6
-                    active: Island.isCollapsedMode
-                    visible: Island.isCollapsedMode
+                    anchors.topMargin: 6
+                    anchors.bottomMargin: 6
+                    anchors.leftMargin: 6
+                    anchors.rightMargin: root.dockRight ? 12 : 6
+                    active: root.isMyCollapsed
+                    visible: root.isMyCollapsed
                     sourceComponent: ClockContent {}
                 }
 
-                // 通知堆叠：≤3 + 进度条（对齐旧 DI）
-                // active 不跟 showHub 绑死——Hub 打开时若卸掉 Loader，Timer 停转，
-                // 关岛后旧 toast 会「复活」并卡住倒计时。
+                // 通知堆叠：≤3 + 进度条（对齐旧 DI；副屏轻量模式不挂）
                 Loader {
                     id: notifLoader
                     anchors.top: parent.top
@@ -277,15 +355,15 @@ Item {
                     anchors.margins: 10
                     height: Math.max(0, Island.notifH - 20)
                     z: 300
-                    active: Island.notifCount > 0
-                    visible: Island.isNotifMode
+                    active: !root.lightweight && Island.notifCount > 0
+                    visible: root.isMyNotif
                     sourceComponent: NotifToastContent {}
                 }
 
                 // 点通知关：挂在 Loader 之上，不依赖 delegate 内 MouseArea
                 MouseArea {
                     anchors.fill: notifLoader
-                    enabled: Island.isNotifMode
+                    enabled: root.isMyNotif
                     z: 301
                     cursorShape: Qt.PointingHandCursor
                     onClicked: (mouse) => {
@@ -300,9 +378,7 @@ Item {
                     }
                 }
 
-                // 常驻提醒（qsl.md M2）：到点压过歌词/toast，手点才关。
-                // active 不跟 showHub 绑死——Hub 开着时提醒排队（isReminderMode
-                // 为假），关 Hub 后要马上能显示，Loader 留着是最便宜的路
+                // 常驻提醒（qsl.md M2）：到点压过歌词/toast，手点才关（副屏轻量模式不挂）
                 Loader {
                     id: reminderLoader
                     anchors.top: parent.top
@@ -311,22 +387,21 @@ Item {
                     anchors.margins: 10
                     height: Math.max(0, Size.island.reminderH - 20)
                     z: 302
-                    active: Island.reminderCount > 0
-                    visible: Island.isReminderMode
+                    active: !root.lightweight && Island.reminderCount > 0
+                    visible: root.isMyReminder
                     sourceComponent: ReminderContent {}
                 }
 
                 // 整卡可点 = 关闭当前这条（FIFO：点掉显示下一条）
                 MouseArea {
                     anchors.fill: reminderLoader
-                    enabled: Island.isReminderMode
+                    enabled: root.isMyReminder
                     z: 303
                     cursorShape: Qt.PointingHandCursor
                     onClicked: Island.dismissReminder()
                 }
 
-                // 歌词条：按 implicitWidth 定宽（勿 fill，否则 toast 会压扁导致切回后歪/溢出）
-                // 悬停/toast 时仍保持加载（只藏 UI），避免 Cava 反复启停
+                // 歌词条：副屏轻量模式不挂，避免跑双份 Cava 频谱
                 Loader {
                     id: lyricsLoader
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -334,36 +409,32 @@ Item {
                     width: item ? Math.round(item.implicitWidth) : Size.island.lyricsW
                     height: Size.island.lyricsH
                     z: 1
-                    active: (Island.showLyrics || Island.autoLyrics) && !Island.showHub
-                    visible: Island.isLyricsMode
+                    active: !root.lightweight
+                        && (Island.showLyrics || Island.autoLyrics) && !root.isMyHub
+                    visible: root.isMyLyrics
                     // 隐藏时禁用，防止挡 toast 点击
-                    enabled: Island.isLyricsMode
+                    enabled: root.isMyLyrics
                     sourceComponent: LyricsContent {}
                 }
 
                 Loader {
                     id: hubLoader
-                    // 顶部对齐，不是 centerIn。
-                    //
-                    // 岛是吊在屏幕顶上的，body 的上边固定、只有下边在动。居中的话
-                    // 内容中心 = body.height/2，换页时 tab 条会跟着高度差一起上下
-                    // 漂（天气→切换器要漂 130px）。顶部对齐则 tab 条原地不动，
-                    // 换页只是从底下多露/少露一截，配合 HubContent 的尺寸直落
                     anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    // 异步孵化：同步建整个 HubContent 实测堵主线程 34~60ms，就是
-                    // 展开那一下的硬顿。异步是分片建（每帧切一小块），所以没有
-                    // 单次长阻塞。morph 不用等它——targetW/H 会先用 hubFallback
-                    // （照 HubContent.implicitHeight 的公式算的，尺寸对得上），
-                    // item 建好后自然接管，中途只是一次平滑改目标
+                    transformOrigin: Item.TopLeft
+                    scale: root.hubScale
+                    x: root.dockRight
+                        ? Math.round(parent.width - width * root.hubScale - root.railPad)
+                        : Math.round((parent.width - width * root.hubScale) / 2)
                     asynchronous: true
                     active: root.hubMounted
                     visible: root.hubMounted
-                    opacity: Island.showHub ? 1 : 0
+                    opacity: root.isMyHub ? 1 : 0
                     Behavior on opacity {
                         Anim { type: Anim.EffectsFast }
                     }
                     sourceComponent: HubContent {
+                        screenName: root.screenName
+                        maxWidth: Math.floor((root.maxHubWidth - root.railPad) / root.hubScale)
                         onCloseRequested: Island.closeHub()
                     }
                 }
@@ -371,30 +442,35 @@ Item {
         }
     }
 
+    onIsMyHubChanged: {
+        body.morphType = Anim.SpatialFast
+        if (root.isMyHub) {
+            hubUnmountTimer.stop()
+            root.hubMounted = true
+            root._claimedPanel = true
+            Panels.claim(root.panelId, root.panelGroup)
+            Qt.callLater(() => keyScope.forceActiveFocus())
+        } else {
+            root.hubShaped = false
+            root._shapeFrames = 0
+            if (!root.lightweight)
+                Island.lyricsHoverRestore = false
+            if (root._claimedPanel) {
+                root._claimedPanel = false
+                // 若 Hub 只是跨屏迁移（Island.showHub 仍为真），由新屏直接接管面板栈，
+                // 不在此处 release 避免误清刚切去的新屏焦点
+                if (!Island.showHub)
+                    Panels.release(root.panelId)
+            }
+            // 保持 Hub 节点做淡出，morph 后再拆
+            hubUnmountTimer.restart()
+        }
+    }
+
     Connections {
         target: Island
-        function onShowHubChanged() {
-            body.morphType = Anim.SpatialFast
-            if (Island.showHub) {
-                hubUnmountTimer.stop()
-                root.hubMounted = true
-                // 只有主屏那份进焦点栈：多屏时另外几份不该跟着抢 Esc
-                if (root.isKeyOwner) {
-                    Panels.claim(root.panelId, root.panelGroup)
-                    Qt.callLater(() => keyScope.forceActiveFocus())
-                }
-            } else {
-                root.hubShaped = false
-                root._shapeFrames = 0
-                Island.lyricsHoverRestore = false
-                if (root.isKeyOwner)
-                    Panels.release(root.panelId)
-                // 保持 Hub 节点做淡出，morph 后再拆
-                hubUnmountTimer.restart()
-            }
-        }
         function onHubTabIndexChanged() {
-            if (Island.showHub && root.hubShaped)
+            if (root.isMyHub && root.hubShaped)
                 body.morphType = Anim.Enter
         }
     }
@@ -402,16 +478,15 @@ Item {
     Connections {
         target: Panels
 
-        // 被同区面板（将来的 A）挤掉：自己关 Hub
+        // 被同区面板（A 启动器）或跨屏切宿主挤掉：关 Hub
         function onEvicted(id) {
-            if (id === root.panelId)
+            if (id === root.panelId && root.isMyHub)
                 Island.closeHub()
         }
 
         // 栈顶换人时主动夺焦，理由同 RailPage 里那条
         function onKeyboardOwnerChanged() {
-            if (Island.showHub && root.isKeyOwner
-                && Panels.keyboardOwner === root.panelId)
+            if (root.isMyHub && Panels.keyboardOwner === root.panelId)
                 Qt.callLater(() => keyScope.forceActiveFocus())
         }
     }

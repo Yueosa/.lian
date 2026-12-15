@@ -20,13 +20,8 @@ import qs.ui.lock
 
 ShellRoot {
     // 合并框窗：顶栏两段 + 三边 rail + 灵动岛 + C/V/N/A/Z/X/power 七面板 + 四撑位窗
-    // + 四凹角耳（见 ui/frame/）。七个面板的 IPC 全在 FramePanels——IpcHandler
-    // 的 target 全局唯一，只能挂在「只创建一次」的地方，而框窗本身按屏派生。
-    //
-    // 这里原先还养着一个 WebSearch 独立窗（Super+X 的搜索条）和一整套
-    // free-window 的懒加载脚手架（ensureLoader / 480ms 卸载定时器 / Connections）。
-    // 第 7 轮 X 改成磁贴面板，搜索条废掉，那套脚手架跟着整个拆了：框窗里的面板
-    // 由 RailPage 自己管生命周期，不需要外部代持
+    // + 四凹角耳（见 ui/frame/）。全部全局唯一 IPC 收拢在根层，面板侧通过
+    // Panels.dispatch() 自动跟到当前焦点屏的 FramePanels 实例。
     Frame {}
 
     Lock {
@@ -38,6 +33,13 @@ ShellRoot {
     Connections {
         target: Session
         function onLockRequested() { lockScreen.lock() }
+    }
+
+    IpcHandler {
+        target: "shell"
+        function reload() { Quickshell.reload(false) }
+        function hardReload() { Quickshell.reload(true) }
+        function refreshLayouts() { HyprService.refreshLayouts() }
     }
 
     IpcHandler {
@@ -59,5 +61,70 @@ ShellRoot {
         function mediatoggle() { Media.playPause(); return "OK" }
         function mediaprevious() { Media.previousTrack(); return "OK" }
         function medianext() { Media.nextTrack(); return "OK" }
+    }
+
+    IpcHandler {
+        target: "sidebar"
+        function toggle() { Panels.dispatch("sidebar", "toggle", "") }
+        function open(view: string) { Panels.dispatch("sidebar", "open", view) }
+        function next() { Panels.dispatch("sidebar", "next", "") }
+        function prev() { Panels.dispatch("sidebar", "prev", "") }
+        function close() { Panels.dispatch("sidebar", "close", "") }
+    }
+
+    IpcHandler {
+        target: "rightbar"
+        function toggle() { Panels.dispatch("rightbar", "toggle", "") }
+        function open(view: string) { Panels.dispatch("rightbar", "open", view) }
+        function next() { Panels.dispatch("rightbar", "next", "") }
+        function prev() { Panels.dispatch("rightbar", "prev", "") }
+        function close() { Panels.dispatch("rightbar", "close", "") }
+    }
+
+    IpcHandler {
+        target: "launcher"
+        function toggle() { Panels.dispatch("launcher", "toggle", "") }
+        function open() { Panels.dispatch("launcher", "open", "") }
+        function close() { Panels.dispatch("launcher", "close", "") }
+    }
+
+    IpcHandler {
+        target: "clipboard"
+        function toggle() { Panels.dispatch("clipboard", "toggle", "") }
+        function open() { Panels.dispatch("clipboard", "open", "") }
+        function close() { Panels.dispatch("clipboard", "close", "") }
+    }
+
+    IpcHandler {
+        target: "tiles"
+        function toggle() { Panels.dispatch("tiles", "toggle", "") }
+        function open() { Panels.dispatch("tiles", "open", "") }
+        function close() { Panels.dispatch("tiles", "close", "") }
+    }
+
+    IpcHandler {
+        target: "note"
+        function toggle(): string { Panels.dispatch("note", "toggle", ""); return "OK" }
+        function focus(): string { Panels.dispatch("note", "focus", ""); return "FOCUSED" }
+        function blur(): string { Panels.dispatch("note", "blur", ""); return "BLURRED" }
+        function add(): string { Panels.dispatch("note", "add", ""); return "OK" }
+    }
+
+    IpcHandler {
+        target: "power"
+        function toggle() { Panels.dispatch("power", "toggle", "") }
+        function open() { Panels.dispatch("power", "open", "") }
+        function close() { Panels.dispatch("power", "close", "") }
+    }
+
+    IpcHandler {
+        target: "notif"
+        function toggle() { Panels.dispatch("notif", "toggle", "") }
+        function open() { Panels.dispatch("notif", "open", "") }
+        function close() { Panels.dispatch("notif", "close", "") }
+        function dnd(): string {
+            Notification.toggleDnd()
+            return Notification.dndEnabled ? "DND_ON" : "DND_OFF"
+        }
     }
 }

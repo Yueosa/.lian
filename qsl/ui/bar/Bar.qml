@@ -2,11 +2,12 @@
 // 左右两段 + 段外端两颗衔接耳；段宽直接绑内容宽度，
 // 平滑性由内容自己的动画提供（段再加 Behavior 就是双重动画，耳/段会慢内容一拍）
 //
+// 主屏：左段（工作区 + 布局 + 本屏窗口名） / 右段（SysMonitor + StatusChips + Tray）
+// 副屏：左段（工作区 + 布局 + 本屏窗口名），右段让给贴右上角的轻量灵动岛（不重复时钟）
+//
 // 合并前它是一个全宽 PanelWindow，自己声明 exclusiveZone。现在画在 FrameWindow
 // 里，撑位交给 ui/frame/Exclusions.qml 的顶边小窗——一个 surface 只能声明一个
 // 独占区，而框要留四条边。
-//
-// 性能：无 MultiEffect 阴影、无 gooey；SysMonitor 复用 Sysmon 摘要
 
 import QtQuick
 import QtQuick.Layouts
@@ -16,31 +17,46 @@ import qs.data.state
 Item {
     id: root
 
-    // Workspaces / Tray 要按屏取数据
+    // Workspaces / ActiveWindow / Tray 要按屏取数据
     required property var screen
-    // 副屏极简模式：整条顶栏只留工作区，不挂右段与活动窗口，让竖屏阅读区更干净
-    property bool minimal: false
+    // 副屏模式：左段保留工作区+窗口名，右段让给贴右上角的轻量灵动岛
+    property bool secondary: false
+    // 副屏液态倒 L 融合态：右贴边灵动岛展开时左栏直通整条顶边（塞在 z:10 的岛体后面），
+    // 无论岛的弹性动画怎么过冲回弹或切 Tab，中间绝不露缝
+    property bool islandFused: false
+    property real islandLeftX: 0
+    property real islandTargetLeftX: 0
 
-    // 给 FrameWindow 算 mask 用：只有可见段吃点击，段间空档穿透到桌面
+    readonly property string screenName: root.screen ? String(root.screen.name || "") : ""
+
+    // 给 FrameWindow 算 mask 用：只有这两段吃点击，段间空档穿透到桌面
     readonly property Item leftSeg: leftSegment
-    readonly property Item rightSeg: rightSegLoader.item
-    readonly property bool hasRightSeg: !root.minimal && rightSegLoader.item !== null
+    readonly property Item rightSeg: rightSegLoader
+    readonly property bool hasRightSeg: rightSegLoader.item !== null
 
     readonly property int segHeight: height
     readonly property int earSize: 14
     readonly property int sideMargin: 10
 
-    // 左段：主屏跟随内容并带圆角；副屏极简时铺满顶边衔接四角凹耳，只留工作区
+    readonly property real naturalLeftW: Math.max(root.secondary ? 160 : 200,
+        leftHolder.implicitWidth + root.sideMargin * 2)
+    // EnterFast（curveDecel 无过冲、起手极快）：展开 55ms 内就跨过岛左沿并铺满顶边，
+    // 收起平稳回落到 naturalLeftW 不挤裁窗口名
+    property real bridgeT: (root.secondary && root.islandFused) ? 1 : 0
+    Behavior on bridgeT { Anim { type: Anim.EnterFast } }
+
+    // 左段：本屏工作区 + 布局 + 本屏窗口名；副屏融合态平滑贯通顶边成倒 L
     Rectangle {
         id: leftSegment
         x: 0
         y: 0
-        width: root.minimal
-            ? root.width
-            : Math.max(200, leftHolder.implicitWidth + root.sideMargin * 2)
+        width: root.secondary
+            ? Math.min(root.width,
+                Math.round(root.naturalLeftW + (root.width - root.naturalLeftW) * root.bridgeT))
+            : root.naturalLeftW
         height: root.segHeight
         color: ThemeColors.background
-        bottomRightRadius: root.minimal ? 0 : 22
+        bottomRightRadius: root.secondary ? Math.round(22 * (1 - root.bridgeT)) : 22
         clip: true
 
         RowLayout {
@@ -51,25 +67,38 @@ Item {
             spacing: Size.spacing.md
 
             Workspaces {
-                screenName: root.screen.name
+                id: workspacesItem
+                screenName: root.screenName
             }
-            Loader {
-                active: !root.minimal
-                visible: active
-                sourceComponent: ActiveWindow {}
+            ActiveWindow {
+                screenName: root.screenName
+                // 副屏融合态保留窗口名不消失，仅按岛左沿目标净宽动态收紧上限防撞岛
+                titleMax: {
+                    if (!root.secondary)
+                        return 250
+                    if (!root.islandFused || root.islandTargetLeftX <= 0)
+                        return 220
+                    const avail = Math.floor(root.islandTargetLeftX - workspacesItem.implicitWidth - 88)
+                    return Math.max(36, Math.min(220, avail))
+                }
             }
         }
     }
 
-    // 右段：Tray + SysMonitor + StatusChips（副屏极简时不挂载）
+    // 右段：主屏放监控/状态/托盘；副屏由右上角贴边灵动岛接管，不重复放右段
     Loader {
         id: rightSegLoader
         anchors.right: parent.right
         y: 0
         height: root.segHeight
-        active: !root.minimal
-        visible: active
-        sourceComponent: Rectangle {
+        active: !root.secondary
+        sourceComponent: primaryRightComp
+    }
+
+    Component {
+        id: primaryRightComp
+
+        Rectangle {
             id: rightSegment
 
             // RightBar 悬停意图：chip 展开即锁存（各自的 onIsHoveredChanged），
@@ -131,20 +160,23 @@ Item {
         }
     }
 
-    // 左段外端 × 顶边 衔接耳（极简模式顶栏通宽，无中段空档）
+    // 左段外端 × 顶边 衔接耳（副屏融合合拢时随间隙平滑淡出，避免与岛耳叠画）
     EarCanvas {
-        visible: !root.minimal
         x: leftSegment.width
         y: 0
         width: root.earSize
         height: root.earSize
         corner: EarCanvas.TopRight
+        opacity: (root.secondary && root.islandLeftX > 0)
+            ? Math.max(0, Math.min(1, (root.islandLeftX - leftSegment.width) / 32))
+            : 1
+        visible: opacity > 0.01
     }
 
     // 右段外端 × 顶边 衔接耳
     EarCanvas {
         visible: root.hasRightSeg
-        x: root.width - (rightSegLoader.item ? rightSegLoader.item.width : 0) - root.earSize
+        x: root.width - rightSegLoader.width - root.earSize
         y: 0
         width: root.earSize
         height: root.earSize

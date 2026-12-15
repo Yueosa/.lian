@@ -23,6 +23,17 @@ Singleton {
     property bool showHub: false
     property int hubTabIndex: 0
     property int hubLastOpenIndex: 0
+    // 当前展开 Hub 的目标屏（打开时锁存 HyprService.focusedMonitorName）
+    property string hubScreen: ""
+
+    function isHubOnScreen(screenName, isPrimary) {
+        if (!showHub)
+            return false
+        const name = String(screenName || "")
+        if (hubScreen.length > 0)
+            return name === hubScreen
+        return !!isPrimary
+    }
 
     // 一级岛层级：默认 Top（Hyprland 全屏窗口会盖住 Top、盖不住 Overlay）。
     // 开启后收起态也提到 Overlay，全屏游戏时歌词/通知仍浮在最上层（Ctrl+G 切换）。
@@ -240,26 +251,34 @@ Singleton {
         // autoLyrics 是只读绑定，随播放状态自行收敛
     }
 
-    function openHubTab(index) {
+    function openHubTab(index, targetScreen) {
         const i = Math.max(0, Math.min(4, Number(index) || 0))
+        const target = String(targetScreen || "") || HyprService.focusedMonitorName
         if (!showHub) {
             // 不再 captureFocus()：grab 不抢应用焦点，没有要记的东西
             closeTransient()
+            if (target.length > 0)
+                hubScreen = target
             hubTabIndex = i
             showHub = true
-        } else if (hubTabIndex !== i) {
-            hubTabIndex = i
+        } else {
+            if (target.length > 0 && hubScreen !== target)
+                hubScreen = target
+            if (hubTabIndex !== i)
+                hubTabIndex = i
         }
     }
 
-    // 已在该 tab → 关；否则打开/切到该 tab
-    function toggleHubTab(index) {
+    // 已在目标屏的该 tab → 关；否则在目标屏打开/切到该 tab
+    function toggleHubTab(index, targetScreen) {
         const i = Math.max(0, Math.min(4, Number(index) || 0))
-        if (showHub && hubTabIndex === i) {
+        const target = String(targetScreen || "") || HyprService.focusedMonitorName
+        const sameScreen = (target === "" || hubScreen === "" || target === hubScreen)
+        if (showHub && hubTabIndex === i && sameScreen) {
             closeHub()
             return false
         }
-        openHubTab(i)
+        openHubTab(i, target)
         return true
     }
 
@@ -270,8 +289,8 @@ Singleton {
         return 0
     }
 
-    function hub() {
-        return toggleHubTab(resolveHubDefaultTab()) ? "HUB_OPENED" : "HUB_CLOSED"
+    function hub(targetScreen) {
+        return toggleHubTab(resolveHubDefaultTab(), targetScreen) ? "HUB_OPENED" : "HUB_CLOSED"
     }
 
     function switcher() {

@@ -48,6 +48,7 @@ hl.bind(mainMod .. " + S", function()
 
     local nextLayout = workspace.tiled_layout == "dwindle" and "scrolling" or "dwindle"
     hl.workspace_rule({ workspace = workspace.addressable_name, layout = nextLayout })
+    hl.exec_cmd("qs ipc call shell refreshLayouts")
     if nextLayout == "scrolling" then
         hl.exec_cmd("notify-send '<>  切换到 scrolling 布局'")
     else
