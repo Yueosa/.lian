@@ -5,7 +5,6 @@
 
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import qs.Components
 import qs.data.state
 import qs.data.service
@@ -137,6 +136,6 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: Quickshell.execDetached(["qs", "ipc", "call", "sidebar", "open", "sys"])
+        onClicked: Panels.dispatch("sidebar", "open", "sys")
     }
 }

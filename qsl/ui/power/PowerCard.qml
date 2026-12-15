@@ -153,6 +153,7 @@ Item {
                     anchors.fill: parent
                     source: avatarImg
                     maskSource: avatarMask
+                    cached: true
                 }
 
                 Rectangle {

@@ -539,12 +539,34 @@ Singleton {
         onTriggered: root._bumpDev()
     }
 
-    // 栏芯片：页关着时慢对账已连态（3s）；开销仅扫 devices 找 connected
+    // 栏芯片：页关着时慢对账已连态（5s），仅在已连接设备集合/电量签名变化时才 _bumpDev，
+    // 避免空闲每 3s 无条件刷一遍所有蓝牙绑定。
+    property string _lastConnectedSig: ""
+
+    function _connectedSig() {
+        const list = _devices()
+        let sig = ""
+        for (let i = 0; i < list.length; i++) {
+            const d = list[i]
+            if (d && d.connected) {
+                sig += String(d.address || d.name || i) + ":"
+                    + (d.batteryAvailable ? Math.round((d.battery || 0) * 100) : "-") + ";"
+            }
+        }
+        return sig
+    }
+
     Timer {
-        interval: 3000
+        interval: 5000
         running: root.enabled && !root.detailActive
         repeat: true
-        onTriggered: root._bumpDev()
+        onTriggered: {
+            const sig = root._connectedSig()
+            if (sig !== root._lastConnectedSig) {
+                root._lastConnectedSig = sig
+                root._bumpDev()
+            }
+        }
     }
 
     Timer {

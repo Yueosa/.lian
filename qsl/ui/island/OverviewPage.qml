@@ -235,6 +235,7 @@ Item {
                                 anchors.fill: parent
                                 source: avatarImg
                                 maskSource: avatarMask
+                                cached: true
                                 visible: avatarImg.status === Image.Ready
                             }
                         }

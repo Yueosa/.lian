@@ -3,12 +3,11 @@ pragma Singleton
 // ============================================================
 // 音频频谱 — Cava
 // ============================================================
-// cava-relay → $XDG_RUNTIME_DIR/qsl/cava.bin（30×u8）
-// refCount>0 才跑；values 归一 0–1，约 30fps
+// cava-relay --stdout → 30 柱 CSV（30fps + 静音帧去重，零 python3 / 零文件 I/O）
+// refCount>0 才跑；values 归一 0–1
 //
 // 防泄漏：启动 / 首次 acquire / release→0 清孤儿；清理完成后再拉起 Process，
 // 避免 pkill 误杀刚 spawn 的实例。
-// reader cmdline 含 ` / 'qsl' / 'cava.bin'`（非字面量 qsl/cava.bin）。
 // ============================================================
 
 import QtQuick
@@ -119,29 +118,7 @@ Singleton {
     Process {
         id: relayProc
         running: root._procsArmed && root.refCount > 0
-        command: [root.relayBin]
-        onRunningChanged: {
-            if (!running && root.refCount === 0)
-                root.values = root._zeroValues()
-        }
-    }
-
-    Process {
-        id: readerProc
-        running: root._procsArmed && root.refCount > 0
-        command: [
-            "python3", "-u", "-c",
-            "import time, pathlib, os\n"
-            + "p = pathlib.Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'qsl' / 'cava.bin'\n"
-            + "while True:\n"
-            + "    try:\n"
-            + "        d = p.read_bytes()\n"
-            + "        if len(d) >= 30:\n"
-            + "            print(','.join(str(b) for b in d[:30]), flush=True)\n"
-            + "    except Exception:\n"
-            + "        pass\n"
-            + "    time.sleep(0.033)\n"
-        ]
+        command: [root.relayBin, "--stdout"]
         stdout: SplitParser {
             splitMarker: "\n"
             onRead: data => {
@@ -150,7 +127,7 @@ Singleton {
             }
         }
         onRunningChanged: {
-            if (!running)
+            if (!running && root.refCount === 0)
                 root.values = root._zeroValues()
         }
     }

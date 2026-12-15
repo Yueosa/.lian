@@ -118,8 +118,12 @@ Singleton {
     }
 
     function applyJson(raw) {
+        const trimmed = String(raw || "").trim()
+        // 切歌连续触发 fetch() 打断旧进程时，旧管道关闭会给出空串；忽略即可，避免刷 parse failed 告警
+        if (!trimmed.length)
+            return
         try {
-            const parsed = JSON.parse(String(raw || "").trim())
+            const parsed = JSON.parse(trimmed)
             if (!Array.isArray(parsed) || parsed.length === 0) {
                 lines = [{ time: 0, text: "暂无歌词" }]
             } else {

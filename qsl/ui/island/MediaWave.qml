@@ -98,13 +98,21 @@ Item {
     // 的 duration 会让它当帧跳一下，波形上看就是一道裂口
     readonly property real phaseSpeed: 4.2 + energy * 9.0
 
+    // 高刷屏（240Hz/180Hz）下限制 Canvas 重绘在 60fps，避免 2D 软件光栅白烧 4 倍 CPU
+    property real _paintAccum: 0
+
     FrameAnimation {
         // 看的是页根的 visible 而不是自己的：本件的 visible 还叠了「有没有
         // 播放器」那一层，页根这个才是「Hub 停在媒体页上没有」
         running: Media.playing && (waveRoot.page ? waveRoot.page.visible : false)
         onTriggered: {
+            waveRoot._paintAccum += frameTime
+            if (waveRoot._paintAccum < 0.016)
+                return
+            const dt = waveRoot._paintAccum
+            waveRoot._paintAccum = 0
             waveRoot.phase = (waveRoot.phase
-                + frameTime * waveRoot.phaseSpeed) % (Math.PI * 2)
+                + dt * waveRoot.phaseSpeed) % (Math.PI * 2)
         }
     }
 

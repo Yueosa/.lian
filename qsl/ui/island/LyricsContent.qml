@@ -1,6 +1,7 @@
 // LyricsContent — 一级岛歌词胶囊（封面 + 滚动歌词 + 6 柱 cava）
 // 数据：Lyrics / Cava / Media；悬停还原时钟由 IslandShell 处理
-// 性能：Cava 只在真正可见时占用（隐藏 500ms 后释放）；频谱 ~33ms；无 FastBlur
+// 性能：Cava 只在真正可见时占用（隐藏 500ms 后释放）；6 柱纯 GPU Rectangle 批处理
+//       （零 Canvas 软件光栅与纹理上传），静音自动休眠；封面圆裁走 layer 缓存；无 FastBlur
 
 import QtQuick
 import Qt5Compat.GraphicalEffects
@@ -28,6 +29,7 @@ Item {
     implicitHeight: Size.island.lyricsH
 
     property var smoothValues: [0, 0, 0, 0, 0, 0]
+    property bool _spectrumTickActive: false
     // toast/悬停切回时 bump，强制当前行重算跑马灯（避免卡在半动画）
     property int marqueeEpoch: 0
 
@@ -126,13 +128,14 @@ Item {
     }
 
     Timer {
-        interval: 100
+        // 歌词同步自带 0.5s 提前量，拖动进度另有 Media.onSeeked 瞬时响应；250ms 省 60% MPRIS 轮询
+        interval: 250
         running: lyricsRoot.visible && Media.hasActive && Lyrics.lines.length > 1
         repeat: true
         onTriggered: Lyrics.syncPosition(Media.position())
     }
 
-    // ---- 封面（正圆：clip+radius 裁不住 Image，需 OpacityMask）----
+    // ---- 封面（正圆：clip+radius 裁不住 Image，用 layer.effect 缓存每首歌只渲一次 FBO）----
     Item {
         id: coverBox
         anchors.left: parent.left
@@ -165,26 +168,24 @@ Item {
             asynchronous: true
             sourceSize: Qt.size(64, 64)
             cache: false
-            visible: false
-        }
-
-        OpacityMask {
-            anchors.fill: parent
-            source: coverImg
-            visible: coverImg.status === Image.Ready
-            maskSource: Item {
-                width: coverBox.width
-                height: coverBox.height
-                Rectangle {
-                    anchors.fill: parent
-                    radius: width / 2
-                    color: "#000000"
+            visible: status === Image.Ready
+            layer.enabled: status === Image.Ready
+            layer.smooth: true
+            layer.effect: OpacityMask {
+                maskSource: Item {
+                    width: coverBox.width
+                    height: coverBox.height
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: width / 2
+                        color: "#000000"
+                    }
                 }
             }
         }
     }
 
-    // ---- 频谱（6 柱，对称聚合；值域 0–1）----
+    // ---- 频谱（6 柱纯 GPU Rectangle 批处理；Cava 来帧唤醒，静音收敛后自动停 Timer）----
     Item {
         id: spectrumBox
         anchors.right: parent.right
@@ -193,15 +194,25 @@ Item {
         width: lyricsRoot.spectrumW
         height: 16
 
+        Connections {
+            target: Cava
+            enabled: lyricsRoot.visible
+            function onValuesChanged() {
+                lyricsRoot._spectrumTickActive = true
+            }
+        }
+
         Timer {
-            interval: 33
-            // Loader 隐藏时停画，悬停看时钟不白烧 CPU
-            running: lyricsRoot.visible
+            // 25fps 对 16px 高迷你柱完全顺滑；静音全归零后自动停表、渲染循环彻底休眠
+            interval: 40
+            running: lyricsRoot.visible && lyricsRoot._spectrumTickActive
             repeat: true
             onTriggered: {
                 const r = Cava.values
-                if (!r || r.length < 30)
+                if (!r || r.length < 30) {
+                    lyricsRoot._spectrumTickActive = false
                     return
+                }
 
                 function regionMax(start, end) {
                     let m = 0
@@ -222,35 +233,35 @@ Item {
                 const beat = Math.max(targets[2], targets[3])
 
                 const s = lyricsRoot.smoothValues.slice()
+                let maxActive = 0
                 for (let i = 0; i < 6; i++) {
                     const finalTarget = Math.min(1, targets[i] * 0.8 + beat * 0.2)
                     const diff = finalTarget - s[i]
-                    s[i] += (diff > 0 ? 0.85 : 0.08) * diff
+                    s[i] += (diff > 0 ? 0.85 : 0.10) * diff
+                    if (finalTarget > maxActive) maxActive = finalTarget
+                    if (s[i] > maxActive) maxActive = s[i]
+                }
+                if (maxActive < 0.005) {
+                    lyricsRoot.smoothValues = [0, 0, 0, 0, 0, 0]
+                    lyricsRoot._spectrumTickActive = false
+                    return
                 }
                 lyricsRoot.smoothValues = s
-                spectrumCanvas.requestPaint()
             }
         }
 
-        Canvas {
-            id: spectrumCanvas
-            anchors.fill: parent
-            onPaint: {
-                const ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
-                const s = lyricsRoot.smoothValues
-                ctx.beginPath()
-                ctx.lineCap = "round"
-                ctx.lineWidth = 2.5
-                ctx.strokeStyle = String(ThemeColors.primary)
-                for (let i = 0; i < 6; i++) {
-                    const val = Math.min(1, s[i] || 0)
-                    const h = Math.max(3, val * height)
-                    const x = 1.25 + i * 3.7
-                    ctx.moveTo(x, height / 2 - h / 2)
-                    ctx.lineTo(x, height / 2 + h / 2)
-                }
-                ctx.stroke()
+        Repeater {
+            model: 6
+
+            Rectangle {
+                required property int index
+                readonly property real val: Math.min(1, lyricsRoot.smoothValues[index] || 0)
+                x: Math.round(index * 3.7)
+                width: 2.5
+                height: Math.max(3, val * spectrumBox.height)
+                anchors.verticalCenter: parent.verticalCenter
+                radius: 1.25
+                color: ThemeColors.primary
             }
         }
     }
