@@ -71,7 +71,7 @@ Column {
                 width: parent.width
                 text: controls.trackTitle
                 color: controls.ink
-                font.family: Size.fontSans
+                font.family: Size.fontDisplay
                 font.pixelSize: Size.fontSize.titleMedium
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight

@@ -169,7 +169,7 @@ Item {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.hhmm(root.now)
-                    font.family: Size.fontSans
+                    font.family: Size.fontDisplay
                     font.pixelSize: 38
                     font.weight: Font.Light
                     color: ThemeColors.text
@@ -191,7 +191,7 @@ Item {
 
             Text {
                 text: root.now ? root.now.getDate() : "-"
-                font.family: Size.fontSans
+                font.family: Size.fontDisplay
                 font.pixelSize: Size.fontSize.displayMedium
                 font.weight: Font.Medium
                 color: ThemeColors.primary

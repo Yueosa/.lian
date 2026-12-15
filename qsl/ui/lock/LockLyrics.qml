@@ -26,7 +26,7 @@ Column {
             width: parent.width
             text: modelData.text
             color: modelData.current ? lyrics.ink : lyrics.inkFaint
-            font.family: Size.fontSans
+            font.family: Size.fontDisplay
             font.pixelSize: modelData.current ? 32 : 16
             font.weight: modelData.current ? Font.DemiBold : Font.Normal
             wrapMode: Text.WordWrap

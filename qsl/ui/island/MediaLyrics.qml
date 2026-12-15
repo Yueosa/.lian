@@ -90,7 +90,7 @@ ColumnLayout {
                     wrapMode: Text.WordWrap
                     horizontalAlignment: Text.AlignHCenter
                     color: parent.isCurrent ? ThemeColors.primary : ThemeColors.textMuted
-                    font.family: Size.fontSans
+                    font.family: Size.fontDisplay
                     font.pixelSize: 26
                     font.weight: Font.DemiBold
                     opacity: parent.isCurrent ? 1.0 : 0.42

@@ -54,7 +54,7 @@ Item {
         Text {
             text: root.dateStr
             color: ThemeColors.primary
-            font.family: Size.fontSans
+            font.family: Size.fontDisplay
             font.pixelSize: Size.fontSize.titleSmall
             font.bold: true
             anchors.verticalCenter: parent.verticalCenter

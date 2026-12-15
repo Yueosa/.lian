@@ -1,4 +1,8 @@
 {
+  "display": {
+    "primaryMonitor": "DP-1",
+    "secondaryMinimal": true
+  },
   "font": {
     "sans": "ChillRoundF"
   },
@@ -25,6 +29,7 @@
     "theme.sourceColorIndex": "取壁纸第几个主色，0 = 最主要，默认 0，范围 0-4（matugen 上限）",
 
     "font.sans": "正文，默认 Noto Sans CJK SC",
+    "font.display": "重点展示（岛内时钟日期/歌词/通知标题/锁屏等），默认 Noto Sans CJK SC",
     "font.mono": "等宽（代码/版本号/网速），默认 JetBrainsMono Nerd Font",
     "font.icon": "图标，默认 Material Symbols Outlined",
     "font.iconRounded": "圆角图标，默认 Material Symbols Rounded",
@@ -36,6 +41,9 @@
 
     "cursor.theme": "指针主题，默认 BreezeX-RosePineDawn-Linux",
     "cursor.size": "指针大小，默认 24，范围 8-96",
+
+    "display.primaryMonitor": "主屏输出名（如 DP-1），空串或未接入时退回 screens[0]",
+    "display.secondaryMinimal": "副屏极简模式（true=副屏仅留工作区顶栏与边框，灵动岛/面板只在主屏）",
 
     "panels.c.width": "C（左栏）页宽，默认 400",
     "panels.v.width": "V（右栏）页宽，默认 368",

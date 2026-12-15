@@ -43,7 +43,7 @@ Item {
                 width: parent.width
                 text: root.item ? (root.item.title || "提醒") : ""
                 color: ThemeColors.text
-                font.family: Size.fontSans
+                font.family: Size.fontDisplay
                 font.pixelSize: Size.fontSize.bodyMedium
                 font.bold: true
                 // 长标题换行，两行封顶；再长才省略（用户定）

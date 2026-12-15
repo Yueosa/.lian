@@ -47,7 +47,8 @@ Item {
 
             Text {
                 anchors.centerIn: parent
-                text: HyprService.workspaceLabel(HyprService.focusedWorkspace)
+                text: HyprService.workspaceLabel(
+                    HyprService.activeWorkspaceForScreen(root.screenName))
                 color: ThemeColors.primaryContainerText
                 font.family: Size.fontMono
                 font.pixelSize: Size.fontSize.labelSmall
@@ -64,7 +65,7 @@ Item {
                 readonly property var workspaceRef: modelData
                 property bool belongsToScreen: root.acceptsOutput(
                     HyprService.workspaceMonitorName(workspaceRef))
-                property bool active: HyprService.workspaceFocused(workspaceRef)
+                property bool active: HyprService.workspaceActive(workspaceRef)
                 property bool hasWindows: HyprService.workspaceWindowCount(workspaceRef) > 0
                 property bool isHovered: mouseArea.containsMouse
 

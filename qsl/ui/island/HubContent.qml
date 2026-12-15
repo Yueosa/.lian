@@ -209,7 +209,7 @@ FocusScope {
                     }
                     Text {
                         text: modelData.title
-                        font.family: Size.fontSans
+                        font.family: Size.fontDisplay
                         font.pixelSize: Size.fontSize.bodyMedium
                         font.bold: active
                         color: active ? ThemeColors.backgroundText : ThemeColors.textMuted

@@ -354,7 +354,7 @@ Rectangle {
                         anchors.verticalCenterOffset: -7
                         text: String(cell.dayData.day)
                         color: root.dayColor(cell.dayData)
-                        font.family: Size.fontSans
+                        font.family: Size.fontDisplay
                         font.pixelSize: Size.fontSize.bodyLarge
                         font.bold: cell.dayData.isToday || cell.dayData.isHoliday
                     }
@@ -425,7 +425,7 @@ Rectangle {
                         id: monthText
                         text: root.monthLabel
                         color: ThemeColors.backgroundText
-                        font.family: Size.fontSans
+                        font.family: Size.fontDisplay
                         font.pixelSize: Size.fontSize.headlineSmall
                         font.bold: true
                     }

@@ -103,6 +103,9 @@ Singleton {
 
     readonly property QtObject font: QtObject {
         readonly property string sans: root._str("font.sans", "Noto Sans CJK SC")
+        // 重点展示（岛内时钟日期/歌词/通知标题/锁屏等）：独立于正文，便于正文用
+        // 圆体/轻量字体时仍保住焦点处的字重与字面
+        readonly property string display: root._str("font.display", "Noto Sans CJK SC")
         readonly property string mono: root._str("font.mono", "JetBrainsMono Nerd Font")
         readonly property string icon: root._str("font.icon", "Material Symbols Outlined")
         readonly property string iconRounded: root._str("font.iconRounded", "Material Symbols Rounded")
@@ -128,6 +131,17 @@ Singleton {
     readonly property QtObject cursor: QtObject {
         readonly property string theme: root._str("cursor.theme", "BreezeX-RosePineDawn-Linux")
         readonly property int size: root._clampInt("cursor.size", 24, 8, 96)
+    }
+
+    // ============================================================
+    // 多屏显示
+    //   primaryMonitor: 主屏输出名（如 "DP-1"）；空串或该屏未接入时退回 screens[0]
+    //   secondaryMinimal: 副屏极简模式——仅留工作区顶栏与边框，灵动岛与面板只在主屏
+    // ============================================================
+
+    readonly property QtObject display: QtObject {
+        readonly property string primaryMonitor: root._str("display.primaryMonitor", "")
+        readonly property bool secondaryMinimal: root._bool("display.secondaryMinimal", true)
     }
 
     // ============================================================

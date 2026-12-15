@@ -141,7 +141,7 @@ Item {
                             text: row.title
                             textFormat: Text.PlainText
                             color: row.titleColor
-                            font.family: Size.fontSans
+                            font.family: Size.fontDisplay
                             font.bold: true
                             font.pixelSize: Size.fontSize.titleSmall
                             Layout.fillWidth: true

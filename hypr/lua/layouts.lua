@@ -1,15 +1,13 @@
 -- 显示器布局配置
---     控制显示器输出、分辨率、位置与缩放
+--     控制显示器默认兜底与双屏工作区固定绑定
+--     具体多屏分辨率、刷新率、旋转与坐标位置由 kanshi/config 接管
 --     纯视觉外观（圆角/边框/模糊/阴影）见 appearance.lua
 
 
 -- ============================================================
--- 显示器默认配置
---     output = ""  匹配所有显示器
---     mode = "preferred"  使用原生分辨率
---     position = "auto"  自动排列（从左到右）
---     scale = "auto"  自动缩放（根据分辨率推断）
---     如果有外接显示器需要特殊分辨率/缩放，在下面追加 hl.monitor({output="DP-1", ...})
+-- 显示器默认兜底
+--     output = ""  匹配所有未单独声明的显示器
+--     不在此写死 DP-1 / HDMI-A-1 的 mode/position/transform，避免与 kanshi 冲突
 -- ============================================================
 
 hl.monitor({
@@ -18,3 +16,33 @@ hl.monitor({
     position = "auto",
     scale = "auto",
 })
+
+
+-- ============================================================
+-- 双屏工作区固定划分
+--     主屏 DP-1（Legion 27Q-10）：工作区 1–5（默认落在 1）
+--     副屏 HDMI-A-1（KOORUI X41 竖屏）：工作区 6–10（默认落在 6）
+--     对应外接屏未接入时，Hyprland 会自动回退到当前活动屏
+-- ============================================================
+
+for i = 1, 5 do
+    local rule = {
+        workspace = tostring(i),
+        monitor = "DP-1",
+    }
+    if i == 1 then
+        rule.default = true
+    end
+    hl.workspace_rule(rule)
+end
+
+for i = 6, 10 do
+    local rule = {
+        workspace = tostring(i),
+        monitor = "HDMI-A-1",
+    }
+    if i == 6 then
+        rule.default = true
+    end
+    hl.workspace_rule(rule)
+end

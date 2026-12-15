@@ -52,7 +52,7 @@ Column {
     Text {
         text: clockHero.dateStr
         color: clockHero.inkDim
-        font.family: Size.fontSans
+        font.family: Size.fontDisplay
         font.pixelSize: 22
 
         MouseArea {

@@ -175,7 +175,7 @@ Item {
                 Layout.fillWidth: true
                 text: root.trackTitle
                 color: ThemeColors.backgroundText
-                font.family: Size.fontSans
+                font.family: Size.fontDisplay
                 font.pixelSize: Size.fontSize.titleSmall
                 font.bold: true
                 elide: Text.ElideRight

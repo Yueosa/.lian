@@ -10,6 +10,7 @@ pragma Singleton
 //
 // 字体家族：
 //   fontSans      string   无衬线（正文）
+//   fontDisplay   string   重点展示（时钟日期/歌词/通知标题/锁屏等）
 //   fontMono      string   等宽（代码/数字）
 //   fontIcon      string   图标字体
 //
@@ -51,6 +52,7 @@ Singleton {
     // ============================================================
 
     readonly property string fontSans: Config.font.sans
+    readonly property string fontDisplay: Config.font.display
     readonly property string fontMono: Config.font.mono
     readonly property string fontIcon: Config.font.icon
     readonly property string fontIconRounded: Config.font.iconRounded
@@ -191,6 +193,15 @@ Singleton {
         // 最后这一步是跟波形一起定的：单发不再是"一个要盯着看的鼓包"，而是背景
         // 里的一层缓慢涨落，那就该慢。一趟绕框约 5500px，7s 约 780px/s
         readonly property int durRipple: Math.round(7000 * Config.anim.scale)
+    }
+
+    // ============================================================
+    // 多屏显示（值由 Config 提供，见约定 7）
+    // ============================================================
+
+    readonly property QtObject display: QtObject {
+        readonly property string primaryMonitor: Config.display.primaryMonitor
+        readonly property bool secondaryMinimal: Config.display.secondaryMinimal
     }
 
     // ============================================================

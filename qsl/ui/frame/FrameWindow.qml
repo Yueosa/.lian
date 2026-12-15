@@ -37,11 +37,25 @@ PanelWindow {
     readonly property int barHeight: Size.island.collapsedH
     readonly property int railThickness: 8
 
-    // 多屏只让第一块抢键盘，否则 Exclusive 互抢，Esc 无处可去
+    // 多屏只让主屏抢键盘、挂侧栏与灵动岛，否则 Exclusive 互抢，Esc 无处可去。
+    // 优先匹配 config.json 的 display.primaryMonitor（如 "DP-1"），未配置或
+    // 该屏未接入时退回 Quickshell.screens[0]，确保单屏/拔线时面板永不失联。
     readonly property bool isKeyOwner: {
         const screens = Quickshell.screens
-        return screens.length > 0 && modelData === screens[0]
+        if (!screens || screens.length === 0)
+            return false
+        const pref = Size.display.primaryMonitor
+        if (pref.length > 0) {
+            for (let i = 0; i < screens.length; ++i) {
+                if (screens[i] && screens[i].name === pref)
+                    return modelData === screens[i]
+            }
+        }
+        return modelData === screens[0]
     }
+
+    readonly property bool secondaryMinimal: !root.isKeyOwner && Size.display.secondaryMinimal
+    readonly property bool showIsland: !root.secondaryMinimal
 
     anchors {
         top: true
@@ -53,17 +67,20 @@ PanelWindow {
     color: "transparent"
     exclusiveZone: -1
 
-    // 面板只在主屏那份实例化（合并前它们就没套 Variants），所以诉求要过 Loader
-    // 取；未挂载时视为「什么都不要」
+    // 岛与面板在副屏极简模式下不挂载，诉求统一过 Loader 取
+    readonly property bool islandWantsOverlay: islandLoader.item
+        ? islandLoader.item.wantsOverlay : false
+    readonly property bool islandWantsKeyboard: islandLoader.item
+        ? islandLoader.item.wantsKeyboard : false
     readonly property bool panelsWantOverlay: panelsLoader.item
         ? panelsLoader.item.wantsOverlay : false
     readonly property bool panelsWantKeyboard: panelsLoader.item
         ? panelsLoader.item.wantsKeyboard : false
 
-    readonly property bool wantsKeyboard: island.wantsKeyboard || panelsWantKeyboard
+    readonly property bool wantsKeyboard: islandWantsKeyboard || panelsWantKeyboard
 
     WlrLayershell.namespace: "qsl-frame"
-    WlrLayershell.layer: (island.wantsOverlay || panelsWantOverlay)
+    WlrLayershell.layer: (islandWantsOverlay || panelsWantOverlay)
         ? WlrLayer.Overlay : WlrLayer.Top
     // 输入面板需要真正的 Wayland 键盘焦点，Qt 才会激活 Fcitx DBus context。
     // 单用 OnDemand + HyprlandFocusGrab 时，快捷键打开面板虽能收到按键，
@@ -90,11 +107,11 @@ PanelWindow {
     // item: 给的是 Item 的几何，会自动换算到窗坐标，所以嵌在子组件里也能直接引用
     mask: Region {
         item: root.wantsKeyboard ? outsideDismiss : bar.leftSeg
-        Region { item: bar.rightSeg }
+        Region { item: bar.hasRightSeg ? bar.rightSeg : null }
         Region { item: rails.leftRail }
         Region { item: rails.rightRail }
         Region { item: rails.bottomRail }
-        Region { item: island.hitBox }
+        Region { item: islandLoader.item ? islandLoader.item.hitBox : null }
         Region { item: panelsLoader.item ? panelsLoader.item.leftbarHitBox : null }
         Region { item: panelsLoader.item ? panelsLoader.item.rightbarHitBox : null }
         Region { item: panelsLoader.item ? panelsLoader.item.notifHitBox : null }
@@ -108,6 +125,7 @@ PanelWindow {
     Bar {
         id: bar
         screen: root.screen
+        minimal: root.secondaryMinimal
         width: root.width
         height: root.barHeight
     }
@@ -123,12 +141,15 @@ PanelWindow {
     }
 
     // 岛压在顶栏之上：Hub 展开时它那层「点空白关闭」的面要能盖住段，
-    // 这是合并前岛窗在 Overlay 层的既有行为
-    IslandShell {
-        id: island
+    // 这是合并前岛窗在 Overlay 层的既有行为；副屏极简模式不挂载
+    Loader {
+        id: islandLoader
         anchors.fill: parent
         z: 10
-        isKeyOwner: root.isKeyOwner
+        active: root.showIsland
+        sourceComponent: IslandShell {
+            isKeyOwner: root.isKeyOwner
+        }
     }
 
     // C/V/N 压在岛之上：合并前它们在 Overlay 层、岛在 Top，就是这个次序
@@ -165,7 +186,7 @@ PanelWindow {
         railThickness: root.railThickness
         barHeight: root.barHeight
         leftSegWidth: bar.leftSeg.width
-        rightSegWidth: bar.rightSeg.width
+        rightSegWidth: bar.hasRightSeg ? bar.rightSeg.width : 0
         // 只有主屏那份放波：面板本来就只在主屏，别的屏不该跟着抖。
         // 以前这条写在一个 onOpened 的 Connections 里（水波靠信号触发），现在
         // 水波直接读 Panels.railSlots 自己决定，所以门禁也得挪进它的输入

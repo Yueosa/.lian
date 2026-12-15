@@ -84,6 +84,24 @@ Singleton {
         return !!(ws && ws.focused)
     }
 
+    // 多屏下每块屏各有当前可见工作区（ws.active），不能只认全局焦点（ws.focused）
+    function workspaceActive(ws) {
+        return !!(ws && (ws.active || ws.focused))
+    }
+
+    function activeWorkspaceForScreen(screenName) {
+        const name = String(screenName || "")
+        if (name.length > 0 && Hyprland.monitors && Hyprland.monitors.values) {
+            const mons = Hyprland.monitors.values
+            for (let i = 0; i < mons.length; ++i) {
+                const m = mons[i]
+                if (m && m.name === name && m.activeWorkspace)
+                    return m.activeWorkspace
+            }
+        }
+        return Hyprland.focusedWorkspace
+    }
+
     function workspaceWindowCount(ws) {
         return (ws && ws.toplevels) ? ws.toplevels.count : 0
     }

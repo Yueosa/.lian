@@ -394,7 +394,7 @@ Item {
                     text: modelData.text || ""
                     textFormat: Text.PlainText
                     color: row.isCurrent ? ThemeColors.primary : ThemeColors.textMuted
-                    font.family: Size.fontSans
+                    font.family: Size.fontDisplay
                     font.pixelSize: Size.fontSize.titleSmall
                     font.weight: Font.Bold
                 }

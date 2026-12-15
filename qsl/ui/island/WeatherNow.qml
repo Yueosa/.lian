@@ -182,7 +182,7 @@ RowLayout {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: Weather.weatherText || "--"
-                            font.family: Size.fontSans
+                            font.family: Size.fontDisplay
                             font.pixelSize: Size.fontSize.titleSmall
                             font.bold: true
                             color: ThemeColors.text
