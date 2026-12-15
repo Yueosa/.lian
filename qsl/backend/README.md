@@ -39,18 +39,14 @@
 
 **迁移方向：** 把 geocode（地名→坐标）收进 C++，所有 HTTP 请求统一走 C++ 后端。Python 脚本删除。
 
-### 3. cava — 音频频谱
+### 3. cava — 音频频谱（已完成纯 Rust 重写）
 
 | 项 | 值 |
 |---|---|
-| 数据来源 | PipeWire 音频流 |
-| 更新频率 | 60 FPS |
-| 提供数据 | 30 根频谱柱高度值（0-100） |
-| 现状 | 外部进程 `/usr/bin/cava` + `CavaService.qml` 解析 stdout 文本 |
-
-**问题：** 60fps 文本解析在 QML 的 SplitParser 里——这是 QML 最不擅长的。每 16ms 一次字符串 split + parseInt。
-
-**迁移方向：** Rust 重写。直接读 PipeWire，输出二进制到共享内存或 Unix socket。这是最需要重写的模块。
+| 数据来源 | PipeWire `@DEFAULT_MONITOR@`（直连 `libpulse-simple.so`，44.1kHz mono f32） |
+| 更新频率 | 60 FPS（每帧 735 样本 + 2048 点基-2 Cooley-Tukey FFT） |
+| 提供数据 | 30 段对数频带（50Hz–8kHz），0–255 归一化输出 |
+| 现状 | 纯 Rust 零外部 crate 单二进制 `cava-relay --stdout`（静音跳过 FFT + 静止帧去重），已彻底摆脱外部 `/usr/bin/cava` 与 `fftw3` 依赖 |
 
 ### 4. lyrics — 歌词获取
 
@@ -71,7 +67,7 @@
 
 | 优先级 | 模块 | 理由 |
 |---|---|---|
-| 1 | cava | QML 做 60fps 文本解析是性能灾难 |
+| ~~1~~ | ~~cava~~ | 已完成：纯 Rust 60fps FFT（`cava-relay --stdout`），零外置 `cava` 依赖 |
 | 2 | weather | UI 层直接 Process 调 Python 脚本 |
 | 3 | sysmon | C++ 代码完好，主要做构建路径调整 |
 | 4 | lyrics | 轻量 HTTP，快速完成 |

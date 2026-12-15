@@ -61,7 +61,6 @@
 | [mimeapps](#mimeapps) | XDG 默认应用关联  |
 | [git/ignore](#gitignore) | 全局 gitignore（XDG 路径）  |
 | [btop](#btop) | 终端系统监控配置  |
-| [cava](#cava) | 音频频谱可视化（qsl 媒体页也会用）  |
 | [Hyprland](#hyprland) | 窗口管理器 / 混成器（Lua 主配）  |
 | [systemd/user](#systemduser) | Hyprland 用户会话服务管理  |
 | [nvim](#nvim) | Neovim 配置结构、插件与依赖  |
@@ -482,18 +481,6 @@ sudo pacman -S btop
 ln -sf ~/.lian/btop/btop.conf ~/.config/btop/btop.conf
 ```
 
-## | cava
-
-`cava` 是音频频谱可视化工具。我用它做终端频谱；qsl 媒体页也会通过本地 relay 读同一路数据。
-
-```bash
-sudo pacman -S cava
-mkdir -p ~/.config/cava
-ln -sf ~/.lian/cava/config ~/.config/cava/config
-```
-
-> `~/.config/cava/` 目录下还有 cava 自带的 shaders/themes，所以只软链 `config`，不要整目录软链 
-
 ## | Hyprland
 
 本次配置的重头戏之一 `hyprland` 是我心目中最 **linux** 的桌面环境。
@@ -746,16 +733,16 @@ sudo pacman -S --needed neovim git curl tree-sitter-cli
 
 当前分层：
 
-- `ui/frame/`：**合并框窗**。顶栏两段 + 三边 rail + 七个面板全在一个全屏 layer
-  （`namespace=qsl-frame`）里，另有四个凹角耳和四个撑位窗。早期每个面板一个
-  独立 layer，合并之后面板之间的进出可以共用一套动画，也不用再各自算避让
+- `ui/frame/`：**合并框窗**。顶栏两段 + 三边 rail + 四颗矢量凹角耳 + 七个面板全在一个全屏 layer
+  （`namespace=qsl-frame`）里，独占区改由 Hyprland 原生 `monitor reserved` 声明（零隐形撑位窗）；
+  主屏听歌态按需多挂一个 `660×39` 点击穿透独立歌词窗（`namespace=qsl-lyrics`），避免频谱重绘唤醒 2K 主框窗
 - `ui/`：`bar` / `island` / `leftbar` / `rightbar` / `notif` / `launcher` /
   `clipboard` / `tiles` / `power` / `lock`
 - `data/service` + `data/state`：Network / Media / Weather / Color / Size 等单例
 - `Components/`：`QslRow` / `QslSlider` / `QslSwitch` / `QslChip` / `QslActionChip` /
   `QslIconButton` / `QslSectionHeader` / `QslStateLayer` / `QslStagger` /
   `RailPage` / `RailContainer` / `Sparkline` / `EarCanvas`
-- `backend/`：weatherd、sysmon、notifctl、clipboard、lyrics、cava relay
+- `backend/`：weatherd、sysmon、notifctl、clipboard、lyrics、纯 Rust 60fps 音频频谱引擎（`cava-relay`，直连 PipeWire + 原生 FFT，零外置 `cava` 依赖）
 - `scripts/`：主题刷新、截图桥接，以及三个自建闸门
   （`qsl-archcheck` 架构 / `qsl-qmllint` 静态检查 / `qsl-membench`·`qsl-memtrack` 内存）
 
@@ -787,7 +774,7 @@ ln -sf ~/.lian/qsl ~/.config/quickshell
 - IPC：`qs ipc call lock lock` / `status`
 - 绑定：`Super+L`；电源条的 lock 同样走这条 IPC
 - PAM：`qsl/ui/lock/pam/password.conf`
-- UI：壁纸降采样 + 遮罩；有媒体以歌词 + cava 为主，待办跟时钟，通知右上 toast，密码右下
+- UI：壁纸降采样 + 遮罩；有媒体以歌词 + 音频频谱为主，待办跟时钟，通知右上 toast，密码右下
 
 ###### 截图
 
@@ -800,7 +787,7 @@ tab 条，`Alt+Tab` 唤出。下面每张都顺带把当时开着的侧栏和面
 
 ![Hub Overview](./image/qsl-hub-overview.png)
 
-**Media** — 封面与曲目在左，歌词吃满右侧通高、焦点行放大，底部是 cava
+**Media** — 封面与曲目在左，歌词吃满右侧通高、焦点行放大，底部是纯 Rust 60fps
 驱动的频谱条，右上角可切播放器。左栏待办（标签页 + T0/T1/T2 优先级），
 右栏更新（AUR 与官方仓库分列）。
 

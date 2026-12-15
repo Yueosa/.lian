@@ -19,11 +19,6 @@ Singleton {
     id: root
 
     readonly property string relayBin: Quickshell.shellDir + "/backend/cava/build/cava-relay"
-    readonly property string binPath: {
-        const xdg = Quickshell.env("XDG_RUNTIME_DIR")
-        const base = (xdg && xdg.length > 0) ? xdg : "/tmp"
-        return base + "/qsl/cava.bin"
-    }
 
     property int refCount: 0
     property var values: []
