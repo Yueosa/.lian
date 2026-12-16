@@ -111,6 +111,7 @@ hl.bind(mainMod .. " + G", qs("island", "togglelayer"))  -- 一级岛置顶开�
 
 local captureSh = "$HOME/.lian/qsl/scripts/capture.sh"
 
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.tag({ tag = "screenshot-opaque" }))
 hl.bind("CTRL + ALT + A", sh("bash " .. captureSh .. " shot region"))
 hl.bind("CTRL + ALT + Q", sh("bash " .. captureSh .. " shot full"))
 

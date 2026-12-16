@@ -106,6 +106,15 @@ hl.window_rule({
     opacity = "1.0 override",
 })
 
+-- 截图时同时覆盖合成器透明度和应用自身的透明通道
+hl.window_rule({
+    name = "screenshot-opaque",
+    match = { tag = "screenshot-opaque" },
+    opacity = "1.0 override 1.0 override 1.0 override",
+    force_rgbx = true,
+    no_blur = true,
+})
+
 
 -- ============================================================
 -- 图层规则
