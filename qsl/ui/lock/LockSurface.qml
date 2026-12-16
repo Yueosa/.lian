@@ -1,11 +1,15 @@
-// LockSurface — 每屏一个；鉴权走共享 LockContext
-// 背景：Wallpaper 降采样铺满 + 暗色遮罩（不用 FastBlur / 全屏离屏）
+// LockSurface — 每屏一个（N 屏通用抽象）；鉴权走共享 LockContext
+// 背景：优先使用本屏在 lianwall 上的专属壁纸预览，缺省回退全局 Wallpaper.preview/current
+// 交互：仅 activeScreen（单屏 N=1 恒为真）挂载完整 LockContent（密码/媒体/Cava）；
+//       其余 N-1 块屏仅展示对应壁纸与极简居中大钟，点选或鼠标激活即可接管输入焦点。
 // 动画：显式 ParallelAnimation；关锁随 surface 销毁
 // 性能：Image async + sourceSize≈960 + cache:false；无 GraphicalEffects
 
 import QtQuick
+import Quickshell
 import Quickshell.Wayland
 import qs.data.state
+import qs.data.service
 
 WlSessionLockSurface {
     id: root
@@ -17,16 +21,40 @@ WlSessionLockSurface {
     color: "transparent"
 
     readonly property bool exiting: !!(context && context.dismissing)
+    readonly property string screenName: screen ? String(screen.name || "") : ""
+    readonly property bool isInteractive: {
+        const screens = Quickshell.screens
+        if (!screens || screens.length <= 1)
+            return true
+        if (!context)
+            return true
+        const target = String(context.activeScreen || "")
+        if (target.length > 0)
+            return target === screenName
+        const pref = String(Size.display.primaryMonitor || "")
+        if (pref.length > 0)
+            return screenName === pref
+        return screen === screens[0]
+    }
+
+    readonly property string screenWallpaperUrl:
+        Lianwall.lockPreviewFor(screenName)
 
     property real scrimOpacity: 0
     property real chromeOpacity: 0
     property real chromeY: 48
     property real wpOpacity: 0
 
+    // Hyprland ext-session-lock-v1 随鼠标把键盘焦点切到哪块屏，哪块屏自动接管交互
+    onActiveChanged: {
+        if (active && !root.exiting && root.context && root.screenName.length > 0)
+            root.context.activeScreen = root.screenName
+    }
+
     function tryUnlock() {
-        if (root.exiting)
+        if (root.exiting || !contentLoader.item)
             return
-        root.context.tryUnlock(content.passwordText())
+        root.context.tryUnlock(contentLoader.item.passwordText())
     }
 
     function playEnter() {
@@ -44,10 +72,13 @@ WlSessionLockSurface {
             playExit()
     }
 
+    onScreenWallpaperUrlChanged: {
+        if (screenWallpaperUrl.length > 0)
+            wpImage.fallbackStage = 0
+    }
+
     ParallelAnimation {
         id: enterAnim
-        // 整体"盖上来"：桌面短暂可见 → 锁屏从 1.06 倍落回原位
-        // scale 与 hypr windowsIn 同一条 spatial 曲线同一个 500ms
         Anim {
             target: stage; property: "opacity"; to: 1
             type: Anim.Effects
@@ -76,8 +107,6 @@ WlSessionLockSurface {
 
     ParallelAnimation {
         id: exitAnim
-        // 整体淡出：壁纸/遮罩/控件一起透明，桌面"淡入"显现，
-        // 中途不露出任何底色（之前的白屏就是底色外露）
         Anim {
             target: stage; property: "opacity"; to: 0
             type: Anim.Exit
@@ -89,14 +118,13 @@ WlSessionLockSurface {
     }
 
     // 舞台：所有内容包一层，进入/退出整体做透明度与缩放
-    // 初始 opacity 0 + scale 1.06，由 enterAnim 落回
     Item {
         id: stage
         anchors.fill: parent
         opacity: 0
         scale: 1.06
 
-        // 降采样壁纸：靠 sourceSize 软化细节，再叠重遮罩（避免 FastBlur 全屏 FBO）
+        // 降采样壁纸：优先本屏专属预览，避免竖屏强行裁主屏横图
         Image {
             id: wpImage
             anchors.fill: parent
@@ -108,14 +136,16 @@ WlSessionLockSurface {
             sourceSize.width: 960
             property int fallbackStage: 0
             source: {
-                if (fallbackStage <= 0)
+                if (fallbackStage <= 0 && root.screenWallpaperUrl.length > 0)
+                    return root.screenWallpaperUrl
+                if (fallbackStage <= 1)
                     return Wallpaper.preview
-                if (fallbackStage === 1)
+                if (fallbackStage === 2)
                     return Wallpaper.current
                 return ""
             }
             onStatusChanged: {
-                if (status === Image.Error && fallbackStage < 2)
+                if (status === Image.Error && fallbackStage < 3)
                     fallbackStage += 1
             }
         }
@@ -129,40 +159,101 @@ WlSessionLockSurface {
             anchors.fill: parent
             z: 0
             onClicked: {
-                if (!root.exiting)
-                    content.focusInput()
+                if (root.exiting)
+                    return
+                if (!root.isInteractive && root.context && root.screenName.length > 0) {
+                    root.context.activeScreen = root.screenName
+                    return
+                }
+                if (contentLoader.item)
+                    contentLoader.item.focusInput()
             }
         }
 
-        LockContent {
-            id: content
+        // 交互屏：挂载完整锁屏 UI（密码 + 媒体 + Cava + 通知 + 待办）
+        Loader {
+            id: contentLoader
             anchors.fill: parent
+            active: root.isInteractive
+            visible: root.isInteractive
+            onLoaded: {
+                if (item)
+                    Qt.callLater(() => item.focusInput())
+            }
+            sourceComponent: LockContent {
+                opacity: root.chromeOpacity
+                transform: Translate { y: root.chromeY }
+                unlocking: root.context.unlockInProgress
+                failed: root.context.showFailure
+                dismissing: root.exiting
+
+                onSubmit: root.tryUnlock()
+            }
+        }
+
+        // 其余 N-1 块副屏：零 Cava、零焦点争抢，仅展示极简居中大钟与屏幕名
+        Column {
+            anchors.centerIn: parent
+            spacing: Size.spacing.sm
+            visible: !root.isInteractive
             opacity: root.chromeOpacity
             transform: Translate { y: root.chromeY }
-            unlocking: root.context.unlockInProgress
-            failed: root.context.showFailure
-            dismissing: root.exiting
 
-            onSubmit: root.tryUnlock()
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: Qt.formatDateTime(Time.rawDate, "HH:mm")
+                color: Qt.rgba(1, 1, 1, 0.94)
+                font.family: Size.fontMono
+                font.pixelSize: Size.fontSize.displayHero
+                font.weight: Font.ExtraLight
+            }
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: {
+                    void Time.rawDate
+                    const d = Time.rawDate
+                    return Qt.formatDateTime(d, "dddd") + " · "
+                        + (d.getMonth() + 1) + "月" + d.getDate() + "日"
+                }
+                color: Qt.rgba(1, 1, 1, 0.65)
+                font.family: Size.fontDisplay
+                font.pixelSize: Size.fontSize.titleLarge
+            }
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                topPadding: Size.spacing.md
+                text: root.screenName.length > 0
+                    ? (root.screenName + " · 点击移入解锁")
+                    : "点击移入解锁"
+                color: Qt.rgba(1, 1, 1, 0.38)
+                font.family: Size.fontSans
+                font.pixelSize: Size.fontSize.bodyMedium
+            }
         }
     }
 
     Connections {
         target: root.context
         function onUnlocked() {
-            content.clearInput()
+            if (contentLoader.item)
+                contentLoader.item.clearInput()
         }
         function onAuthFailed() {
-            content.clearInput()
-            content.focusInput()
-            content.shakePassword()
+            if (contentLoader.item) {
+                contentLoader.item.clearInput()
+                contentLoader.item.focusInput()
+                contentLoader.item.shakePassword()
+            }
         }
     }
 
     Component.onCompleted: {
         Qt.callLater(function () {
             root.playEnter()
-            content.focusInput()
+            if (contentLoader.item)
+                contentLoader.item.focusInput()
         })
     }
 

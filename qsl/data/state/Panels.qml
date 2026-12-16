@@ -64,6 +64,8 @@ Singleton {
     // ============================================================
     property string hostScreen: ""
     property string mountedHostScreen: ""
+    // 常驻笔记的展开/收起态挂在单例，避免 FramePanels 随焦点跨屏迁移时丢失
+    property bool noteHidden: true
     property var _pendingCmd: null
 
     signal command(string target, string action, string arg)

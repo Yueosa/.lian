@@ -150,9 +150,87 @@ def fetch_screen_info(output_name: str) -> dict:
     return info
 
 
+def ensure_lock_video_preview(cache_root: str, path: str) -> str:
+    if not path or not os.path.isfile(path):
+        return ""
+    out_dir = os.path.join(cache_root, "qsl", "lock-previews")
+    try:
+        stat = os.stat(path)
+        sig = f"{os.path.realpath(path)}:{stat.st_size}:{stat.st_mtime_ns}".encode("utf-8")
+        out_path = os.path.join(out_dir, hashlib.sha256(sig).hexdigest()[:24] + ".jpg")
+        if os.path.isfile(out_path):
+            return out_path
+        os.makedirs(out_dir, exist_ok=True)
+        tmp = out_path + ".tmp.jpg"
+        rc = subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-ss", "0.5", "-i", path,
+                "-vframes", "1",
+                "-vf", "scale='min(1280,iw)':-2",
+                "-q:v", "4", tmp,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+        if rc.returncode == 0 and os.path.isfile(tmp):
+            os.replace(tmp, out_path)
+            return out_path
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    except Exception:
+        pass
+    return ""
+
+
+def build_lock_previews(cache: str, thumb_index: list[tuple[str, list[str]]]) -> dict:
+    previews: dict[str, str] = {}
+    try:
+        outs_data = run_json(["lianwall", "outputs", "--json"])
+        outs = outs_data.get("outputs") if isinstance(outs_data, dict) else []
+    except Exception:
+        outs = []
+
+    for o in outs:
+        if not isinstance(o, dict):
+            continue
+        name = str(o.get("name") or "").strip()
+        if not name:
+            continue
+        cur = ""
+        try:
+            st = run_json(["lianwall", "output-status", "--json", name])
+            if isinstance(st, dict):
+                cur = str(st.get("current") or "")
+        except Exception:
+            cur = ""
+        if not cur:
+            continue
+        chosen = ""
+        for thumb_dir, entries in thumb_index:
+            chosen = find_thumb(thumb_dir, entries, cur)
+            if chosen:
+                break
+        if not chosen:
+            if is_video(cur):
+                chosen = ensure_lock_video_preview(cache, cur)
+            elif os.path.isfile(cur):
+                chosen = cur
+        if chosen:
+            previews[name] = chosen
+
+    return {"previews": previews}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default="", help="Target Wayland output name")
+    parser.add_argument(
+        "--lock-previews",
+        action="store_true",
+        help="Return per-output static preview image paths for multi-monitor lockscreen",
+    )
     args = parser.parse_args()
     output_name = (args.output or "").strip()
 
@@ -167,6 +245,10 @@ def main() -> int:
                 thumb_index.append((d, sorted(os.listdir(d))))
             except OSError:
                 pass
+
+    if args.lock_previews:
+        print(json.dumps(build_lock_previews(cache, thumb_index), ensure_ascii=False), flush=True)
+        return 0
 
     # 全局状态（engine / locked_count / 默认 mode 与 current）
     try:

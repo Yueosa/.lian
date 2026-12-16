@@ -29,6 +29,8 @@ Item {
     property bool failed: false
     property bool dismissing: false
     property bool clockPeek: false
+    // 竖屏/窄屏（如 1080×1920）改纵排布局，避免左下媒体控件与右下密码框左右重叠
+    readonly property bool narrow: width < 1300
 
     signal submit()
 
@@ -203,8 +205,9 @@ Item {
         visible: root.showHero
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: root.narrow ? -120 : 0
         anchors.leftMargin: Math.round(parent.width * 0.07)
-        width: Math.min(560, parent.width * 0.5)
+        width: root.narrow ? Math.min(560, parent.width * 0.84) : Math.min(560, parent.width * 0.5)
         ink: root.ink
         inkDim: root.inkDim
         inkFaint: root.inkFaint
@@ -223,22 +226,22 @@ Item {
         visible: root.showMedia
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: 56
-        anchors.verticalCenterOffset: -20
-        width: Math.min(520, parent.width * 0.46)
+        anchors.leftMargin: root.narrow ? 44 : 56
+        anchors.verticalCenterOffset: root.narrow ? -110 : -20
+        width: root.narrow ? Math.min(600, parent.width - 88) : Math.min(520, parent.width * 0.46)
         ink: root.ink
         inkFaint: root.inkFaint
         lyricWindow: root.lyricWindow
     }
 
-    // ---- 左下：媒体控件 ----
+    // ---- 左下（窄屏上移避开密码框）：媒体控件 ----
     LockMediaControls {
         visible: root.showMedia
         anchors.left: parent.left
         anchors.bottom: parent.bottom
-        anchors.leftMargin: 56
-        anchors.bottomMargin: 36
-        width: Math.min(560, parent.width * 0.5)
+        anchors.leftMargin: root.narrow ? 44 : 56
+        anchors.bottomMargin: root.narrow ? 196 : 36
+        width: root.narrow ? Math.min(560, parent.width - 88) : Math.min(560, parent.width * 0.5)
         ink: root.ink
         inkDim: root.inkDim
         artUrl: root.artUrl

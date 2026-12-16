@@ -42,8 +42,8 @@
     "cursor.theme": "指针主题，默认 BreezeX-RosePineDawn-Linux",
     "cursor.size": "指针大小，默认 24，范围 8-96",
 
-    "display.primaryMonitor": "主屏输出名（如 DP-1），空串或未接入时退回 screens[0]",
-    "display.secondaryMinimal": "副屏极简模式（true=副屏仅留工作区顶栏与边框，灵动岛/面板只在主屏）",
+    "display.primaryMonitor": "主屏输出名（如 DP-1），空串或未接入时退回 screens[0]（N=1 自动为主屏）",
+    "display.secondaryMinimal": "副屏紧凑模式（true=副屏顶栏仅留工作区+当前窗+右贴边融合灵动岛，面板随焦点屏挂载）",
 
     "panels.c.width": "C（左栏）页宽，默认 400",
     "panels.v.width": "V（右栏）页宽，默认 368",

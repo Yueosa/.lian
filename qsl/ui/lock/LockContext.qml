@@ -15,6 +15,8 @@ Scope {
     property string lastError: ""
     property bool pamReplied: false
     property bool dismissing: false
+    // 多屏锁屏交互宿主屏：仅该屏挂载密码框/媒体/Cava，其余 N-1 屏显示各自壁纸+极简大钟
+    property string activeScreen: ""
 
     signal unlocked()
     signal authFailed()

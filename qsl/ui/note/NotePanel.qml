@@ -31,9 +31,8 @@ Item {
 
     readonly property string panelId: "qsl-note"
 
-    // 默认收起（用户定）：启动不展开，Super+J 才唤出；Esc/点框外关掉后
-    // 同样保持隐藏直到下次 Super+J
-    property bool userHidden: true
+    // 默认收起（用户定）：状态存于 Panels.noteHidden，跨屏迁移 FramePanels 不丢失
+    readonly property bool userHidden: Panels.noteHidden
     // 让位：left 组（C / Z）有人开着，我就不占地方
     readonly property bool yieldToPanel: Panels.activeIn("left") !== ""
     readonly property bool hidden: userHidden || yieldToPanel
@@ -96,7 +95,7 @@ Item {
     // Esc / 点框外：关闭页面 = 退出打字 + 收起回 rail（用户定）
     function closePanel() {
         exitTyping()
-        userHidden = true
+        Panels.noteHidden = true
     }
 
     // Super+J（M4 IPC note toggle）：唤出 + 切换焦点。
@@ -106,7 +105,7 @@ Item {
 
     function toggleFocus() {
         if (hidden) {
-            userHidden = false
+            Panels.noteHidden = false
             _requestFocus()
             return
         }
@@ -124,7 +123,7 @@ Item {
 
     // IPC add：新建一篇并聚焦正文
     function addNote() {
-        userHidden = false
+        Panels.noteHidden = false
         _requestFocus()
         _pendingAdd = true
         _grabWhenReady()

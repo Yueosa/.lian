@@ -36,6 +36,25 @@ Singleton {
     property int screenHeight: 0
 
     property var items: []
+    // 多屏锁屏各屏专属预览图：{ "<outputName>": "/abs/path.jpg" }，仅锁屏时按需刷新
+    property var lockPreviews: ({})
+
+    function refreshLockPreviews() {
+        lockPreviewProc.running = false
+        lockPreviewProc.running = true
+    }
+
+    function clearLockPreviews() {
+        lockPreviews = ({})
+    }
+
+    function lockPreviewFor(outputName) {
+        const key = String(outputName || "")
+        if (!key.length || !lockPreviews)
+            return ""
+        const p = String(lockPreviews[key] || "")
+        return p.length > 0 ? ("file://" + p) : ""
+    }
 
     property int _detailSeq: 0
     property int _activeToken: 0
@@ -228,6 +247,22 @@ Singleton {
         onTriggered: {
             if (root.detailActive)
                 root.refresh()
+        }
+    }
+
+    Process {
+        id: lockPreviewProc
+        command: ["python3", root.spaceScript, "--lock-previews"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const parsed = JSON.parse(String(this.text || "").trim() || "{}")
+                    if (parsed && parsed.previews && typeof parsed.previews === "object")
+                        root.lockPreviews = parsed.previews
+                } catch (e) {
+                    console.warn("Lianwall: parse lock previews failed", e)
+                }
+            }
         }
     }
 
