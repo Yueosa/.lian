@@ -1,11 +1,17 @@
 [package]
 name = "clipboard-rs"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+rusqlite = "0.32"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+sha2 = "0.10"
+libc = "0.2"
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 
 [profile.release]
 lto = true
@@ -15,3 +21,7 @@ codegen-units = 1
 [[bin]]
 name = "clipboardctl"
 path = "src/main.rs"
+
+[[bin]]
+name = "clipd"
+path = "src/clipd.rs"

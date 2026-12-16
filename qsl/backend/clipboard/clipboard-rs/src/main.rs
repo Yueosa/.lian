@@ -1,273 +1,158 @@
-// clipboardctl — cliphist 的一次性适配器
-//
-// 只在被调用时跑一次，不常驻：list / paste / remove / clear。
-// 历史仍由 cliphist 维护；list 额外写出轻量 JSON 缓存供 UI 秒开。
+// clipboardctl — 自研多模态剪贴板 CLI（对接 clipd + SQLite）
 //
 // 用法：
-//   clipboardctl list [--limit N]      → stdout JSON + 写 ~/.cache/qsl/clipboard-list.json
-//   clipboardctl paste <id> [mime]     → 把历史项重新写入 selection
-//   clipboardctl remove <id>           → 删一条（含缩略图）+ stdout 回吐删后的 JSON
-//   clipboardctl clear                 → cliphist wipe + 清空缩略图/JSON 缓存
+//   clipboardctl list [--limit N]            → stdout JSON + 刷新 ~/.cache/qsl/clipboard-list.json
+//   clipboardctl paste <id> [mime]           → 经 clipd.sock 还原完整多 MIME selection（兼容回退 wl-copy）
+//   clipboardctl offer-image-file <path>     → 零副本引用磁盘图片（shotctl 调用，不写重复 blob）
+//   clipboardctl remove <id>                 → 删除条目与孤立资源 + stdout 回吐新列表
+//   clipboardctl clear                       → 清空历史与自产缩略图
 
-use std::collections::HashSet;
-use std::fs;
-use std::io::Write;
-use std::path::PathBuf;
+mod store;
+
+use std::fs::File;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::process::{Command, Stdio};
+use store::OfferData;
 
-const THUMB_MAX: u32 = 384;
-const DEFAULT_LIMIT: usize = 100;
-
-fn home() -> String {
-    std::env::var("HOME").unwrap_or_else(|_| "/root".to_string())
+fn call_clipd(req: &serde_json::Value) -> Option<serde_json::Value> {
+    let sock = store::runtime_socket_path();
+    let mut stream = UnixStream::connect(&sock).ok()?;
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(3)));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(2)));
+    let s = serde_json::to_string(req).ok()?;
+    stream.write_all(s.as_bytes()).ok()?;
+    stream.write_all(b"\n").ok()?;
+    let _ = stream.flush();
+    let mut line = String::new();
+    let mut reader = BufReader::new(stream);
+    reader.read_line(&mut line).ok()?;
+    serde_json::from_str(line.trim()).ok()
 }
 
-fn thumbs_dir() -> PathBuf {
-    PathBuf::from(home()).join(".cache/qsl/clipboard-thumbs")
-}
-
-fn list_cache_path() -> PathBuf {
-    PathBuf::from(home()).join(".cache/qsl/clipboard-list.json")
-}
-
-fn write_list_cache(items: &serde_json::Value) {
-    let path = list_cache_path();
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Ok(s) = serde_json::to_string(items) {
-        let _ = fs::write(path, s);
-    }
-}
-
-fn cliphist_list() -> Vec<String> {
-    match Command::new("cliphist").arg("list").output() {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
-            .lines()
-            .map(|s| s.to_string())
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn cliphist_decode(id: &str) -> Option<Vec<u8>> {
-    let out = Command::new("cliphist").arg("decode").arg(id).output().ok()?;
-    if out.status.success() {
-        Some(out.stdout)
-    } else {
-        None
-    }
-}
-
-fn parse_image(preview: &str) -> Option<(String, u32, u32)> {
-    let p = preview.trim();
-    if !p.starts_with("[[ binary data") || !p.ends_with("]]") {
-        return None;
-    }
-    let inner = &p[2..p.len() - 2];
-    let tokens: Vec<&str> = inner.split_whitespace().collect();
-    if tokens.len() < 2 {
-        return None;
-    }
-    let dims = tokens[tokens.len() - 1];
-    let fmt = tokens[tokens.len() - 2];
-    let mut wh = dims.split('x');
-    let w = wh.next()?.parse::<u32>().ok()?;
-    let h = wh.next()?.parse::<u32>().ok()?;
-    let mime = match fmt.to_lowercase().as_str() {
-        "png" => "image/png".to_string(),
-        "jpg" | "jpeg" => "image/jpeg".to_string(),
-        "gif" => "image/gif".to_string(),
-        "bmp" => "image/bmp".to_string(),
-        "webp" => "image/webp".to_string(),
-        other => format!("image/{}", other),
+fn fallback_wl_copy(rec: &store::StoredRecord) -> i32 {
+    let Some(payload) = store::build_offer_payload(rec) else {
+        return 1;
     };
-    Some((mime, w, h))
-}
-
-fn ensure_thumb(id: &str) -> Option<PathBuf> {
-    let dir = thumbs_dir();
-    let path = dir.join(format!("{}.png", id));
-    if path.exists() {
-        return Some(path);
-    }
-    let bytes = cliphist_decode(id)?;
-    let img = image::load_from_memory(&bytes).ok()?;
-    let thumb = img.thumbnail(THUMB_MAX, THUMB_MAX);
-    fs::create_dir_all(&dir).ok()?;
-    thumb.save_with_format(&path, image::ImageFormat::Png).ok()?;
-    Some(path)
-}
-
-fn prune_thumbs(live_ids: &HashSet<String>) {
-    let dir = thumbs_dir();
-    let entries = match fs::read_dir(&dir) {
-        Ok(e) => e,
-        Err(_) => return,
+    let Some((mime, data)) = payload.mimes.into_iter().next() else {
+        return 1;
     };
-    for entry in entries.flatten() {
-        let p = entry.path();
-        if p.extension().and_then(|s| s.to_str()) != Some("png") {
-            continue;
+    let mut cmd = Command::new("wl-copy");
+    cmd.args(["--type", &mime]);
+    match data {
+        OfferData::File(p) => {
+            let Ok(f) = File::open(&p) else {
+                return 1;
+            };
+            cmd.stdin(Stdio::from(f))
+                .status()
+                .map(|s| if s.success() { 0 } else { 1 })
+                .unwrap_or(1)
         }
-        if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
-            if !live_ids.contains(stem) {
-                let _ = fs::remove_file(&p);
+        OfferData::Bytes(b) => {
+            let Ok(mut child) = cmd.stdin(Stdio::piped()).spawn() else {
+                return 1;
+            };
+            if let Some(stdin) = child.stdin.as_mut() {
+                let _ = stdin.write_all(&b);
+            }
+            child
+                .wait()
+                .map(|s| if s.success() { 0 } else { 1 })
+                .unwrap_or(1)
+        }
+    }
+}
+
+fn cmd_list(limit: usize) -> i32 {
+    let conn = match store::open_db() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("clipboardctl: {}", e);
+            println!("[]");
+            return 1;
+        }
+    };
+    let items = store::list_entries(&conn, limit);
+    store::write_list_cache(&items);
+    if let Ok(s) = serde_json::to_string(&items) {
+        println!("{}", s);
+    }
+    0
+}
+
+fn cmd_paste(id_str: &str) -> i32 {
+    let Ok(id) = id_str.parse::<i64>() else {
+        eprintln!("clipboardctl: invalid id '{}'", id_str);
+        return 1;
+    };
+    if let Some(resp) = call_clipd(&serde_json::json!({ "cmd": "paste", "id": id })) {
+        if resp.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+            return 0;
+        }
+    }
+    // clipd 未启动时兜底：从 SQLite 读出交给 wl-copy
+    let Ok(conn) = store::open_db() else {
+        return 1;
+    };
+    let Some(rec) = store::load_record(&conn, id) else {
+        return 1;
+    };
+    let rc = fallback_wl_copy(&rec);
+    if rc == 0 {
+        store::bump_entry(&conn, id);
+        let _ = store::refresh_list_cache(&conn);
+    }
+    rc
+}
+
+fn cmd_offer_image_file(path: &str) -> i32 {
+    if path.is_empty() || !Path::new(path).is_file() {
+        return 1;
+    }
+    if let Some(resp) = call_clipd(&serde_json::json!({ "cmd": "offer_image_file", "path": path })) {
+        if resp.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+            return 0;
+        }
+    }
+    // 守护未运行时先入库零副本引用再走 wl-copy
+    if let Ok(conn) = store::open_db() {
+        if let Ok(Some(id)) = store::ingest_image_file_ref(&conn, Path::new(path)) {
+            let _ = store::refresh_list_cache(&conn);
+            if let Some(rec) = store::load_record(&conn, id) {
+                return fallback_wl_copy(&rec);
             }
         }
     }
+    1
 }
 
-// 取一份列表：顺带清掉已经不在历史里的缩略图，并写出 JSON 缓存。
-// list 和 remove 都要这份数据（remove 删完就地回吐一份新的，UI 不用再跑一次
-// list），所以拆出来
-fn collect_items(limit: usize) -> serde_json::Value {
-    let lines = cliphist_list();
-
-    let mut live_ids: HashSet<String> = HashSet::new();
-    for line in &lines {
-        if let Some((id, _)) = line.split_once('\t') {
-            live_ids.insert(id.to_string());
-        }
-    }
-    prune_thumbs(&live_ids);
-
-    let mut items: Vec<serde_json::Value> = Vec::new();
-    for line in lines.iter().take(limit) {
-        let (id, preview) = match line.split_once('\t') {
-            Some(v) => v,
-            None => continue,
-        };
-
-        if let Some((mime, w, h)) = parse_image(preview) {
-            let thumb = ensure_thumb(id)
-                .map(|p| p.to_string_lossy().to_string())
-                .unwrap_or_default();
-            items.push(serde_json::json!({
-                "id": id,
-                "kind": "image",
-                "mime": mime,
-                "preview": preview,
-                "thumb": thumb,
-                "width": w,
-                "height": h,
-            }));
-        } else {
-            items.push(serde_json::json!({
-                "id": id,
-                "kind": "text",
-                "mime": "text/plain",
-                "preview": preview,
-                "thumb": "",
-                "width": 0,
-                "height": 0,
-            }));
-        }
-    }
-
-    let arr = serde_json::Value::Array(items);
-    write_list_cache(&arr);
-    arr
-}
-
-fn cmd_list(limit: usize) {
-    println!("{}", collect_items(limit));
-}
-
-fn cmd_paste(id: &str, mime: &str) -> i32 {
-    let bytes = match cliphist_decode(id) {
-        Some(b) => b,
-        None => {
-            eprintln!("clipboardctl: decode failed for id {}", id);
-            return 1;
-        }
+fn cmd_remove(id_str: &str, limit: usize) -> i32 {
+    let Ok(id) = id_str.parse::<i64>() else {
+        return 1;
     };
-
-    let mut cmd = Command::new("wl-copy");
-    if !mime.is_empty() {
-        cmd.arg("--type").arg(mime);
-    }
-    let mut child = match cmd.stdin(Stdio::piped()).spawn() {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("clipboardctl: spawn wl-copy failed: {}", e);
-            return 1;
-        }
+    let Ok(conn) = store::open_db() else {
+        return 1;
     };
-    if let Some(stdin) = child.stdin.as_mut() {
-        if stdin.write_all(&bytes).is_err() {
-            eprintln!("clipboardctl: write to wl-copy failed");
-            return 1;
-        }
+    store::delete_entry(&conn, id);
+    let items = store::list_entries(&conn, limit);
+    store::write_list_cache(&items);
+    if let Ok(s) = serde_json::to_string(&items) {
+        println!("{}", s);
     }
-    match child.wait() {
-        Ok(s) if s.success() => 0,
-        _ => 1,
-    }
-}
-
-// 删一条。
-//
-// `cliphist delete` 从 stdin 读**一整行 list 输出**（`<id>\t<preview>`）而不是收
-// 一个 id 参数，所以得先把那一行原样找出来——preview 里的空白也要一字不差，
-// 不能自己拼。
-//
-// 删完就地回吐一份新列表（同时重写缓存）：UI 那边一次进程调用就能拿到删后的
-// 状态，不用「删完再跑一次 list」两趟
-fn cmd_remove(id: &str) -> i32 {
-    let line = cliphist_list()
-        .into_iter()
-        .find(|l| l.split_once('\t').map(|(i, _)| i == id).unwrap_or(false));
-    let line = match line {
-        Some(l) => l,
-        None => {
-            eprintln!("clipboardctl: id {} not in history", id);
-            return 1;
-        }
-    };
-
-    let mut child = match Command::new("cliphist")
-        .arg("delete")
-        .stdin(Stdio::piped())
-        .spawn()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("clipboardctl: spawn cliphist delete failed: {}", e);
-            return 1;
-        }
-    };
-    if let Some(stdin) = child.stdin.as_mut() {
-        if writeln!(stdin, "{}", line).is_err() {
-            eprintln!("clipboardctl: write to cliphist delete failed");
-            return 1;
-        }
-    }
-    match child.wait() {
-        Ok(s) if s.success() => {}
-        _ => {
-            eprintln!("clipboardctl: cliphist delete failed");
-            return 1;
-        }
-    }
-
-    // 缩略图跟着走。不删也不会错（下一次 list 的 prune_thumbs 会收），
-    // 但那要等到下一次，中间这份缓存里的路径就指着一张已经删掉的条目的图
-    let _ = fs::remove_file(thumbs_dir().join(format!("{}.png", id)));
-
-    println!("{}", collect_items(DEFAULT_LIMIT));
     0
 }
 
 fn cmd_clear() -> i32 {
-    let _ = Command::new("cliphist").arg("wipe").status();
-    let dir = thumbs_dir();
-    if let Ok(entries) = fs::read_dir(&dir) {
-        for entry in entries.flatten() {
-            let _ = fs::remove_file(entry.path());
+    if let Some(resp) = call_clipd(&serde_json::json!({ "cmd": "clear" })) {
+        if resp.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+            return 0;
         }
     }
-    write_list_cache(&serde_json::json!([]));
+    if let Ok(conn) = store::open_db() {
+        store::clear_all(&conn);
+    }
     0
 }
 
@@ -275,42 +160,42 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let cmd = args.get(1).map(|s| s.as_str()).unwrap_or("list");
 
-    let code = match cmd {
-        "list" => {
-            let mut limit = DEFAULT_LIMIT;
-            let mut i = 2;
-            while i < args.len() {
-                if args[i] == "--limit" {
-                    if let Some(v) = args.get(i + 1).and_then(|s| s.parse::<usize>().ok()) {
-                        limit = v;
-                    }
-                    i += 2;
-                } else {
-                    i += 1;
-                }
+    let mut limit = store::DEFAULT_LIMIT;
+    let mut i = 2;
+    while i < args.len() {
+        if args[i] == "--limit" && i + 1 < args.len() {
+            if let Ok(v) = args[i + 1].parse::<usize>() {
+                limit = v.clamp(1, 2000);
             }
-            cmd_list(limit);
-            0
+            i += 2;
+        } else {
+            i += 1;
         }
-        "paste" => {
-            let id = args.get(2).map(|s| s.as_str()).unwrap_or("");
-            let mime = args.get(3).map(|s| s.as_str()).unwrap_or("");
-            if id.is_empty() {
+    }
+
+    let code = match cmd {
+        "list" => cmd_list(limit),
+        "paste" => match args.get(2) {
+            Some(id) if !id.is_empty() => cmd_paste(id),
+            _ => {
                 eprintln!("usage: clipboardctl paste <id> [mime]");
                 1
-            } else {
-                cmd_paste(id, mime)
             }
-        }
-        "remove" => {
-            let id = args.get(2).map(|s| s.as_str()).unwrap_or("");
-            if id.is_empty() {
+        },
+        "offer-image-file" => match args.get(2) {
+            Some(p) if !p.is_empty() => cmd_offer_image_file(p),
+            _ => {
+                eprintln!("usage: clipboardctl offer-image-file <path>");
+                1
+            }
+        },
+        "remove" => match args.get(2) {
+            Some(id) if !id.is_empty() => cmd_remove(id, limit),
+            _ => {
                 eprintln!("usage: clipboardctl remove <id>");
                 1
-            } else {
-                cmd_remove(id)
             }
-        }
+        },
         "clear" => cmd_clear(),
         other => {
             eprintln!("clipboardctl: unknown command '{}'", other);

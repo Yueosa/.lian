@@ -1,0 +1,13 @@
+[Unit]
+Description=qsl native Wayland multimodal clipboard daemon (clipd)
+PartOf=hyprland-session.target
+After=hyprland-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.lian/qsl/backend/clipboard/build/clipd
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=hyprland-session.target

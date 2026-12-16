@@ -36,7 +36,7 @@
 
 - 🖥️ **必须继承 Wayland session 环境的 GUI 服务**（kanshi / polkit-gnome / mihomo-party / qs / lianwall 等）
   → 由会话入口直接拉起，确保 `WAYLAND_DISPLAY` / `HYPRLAND_INSTANCE_SIGNATURE` / IM 变量完整继承
-- ⚙️ **跟随会话生命周期的常驻服务**（fcitx5 / cliphist / lianwall / mihomo）
+- ⚙️ **跟随会话生命周期的常驻服务**（fcitx5 / qsl-clipd / lianwall / mihomo）
   → 由 `hyprland-session.target` 统一管理的 `systemd --user` 服务
 - 🔧 还有少部分系统级服务（`sddm` / `bluetooth` / `polkit` / `wpa_supplicant`）需要在用户登录前启动，配置为 `systemctl enable` 
 
@@ -551,7 +551,7 @@ Scrolling 是 Hyprland 新增的一种布局模式，窗口排列在一条 **无
 
 ## | systemd/user
 
-我的 Hyprland 会话里有不少需要长期运行的组件：`fcitx5`、`lianwall`、`cliphist`、`mihomo` 和本地 Pokémon 服务。TUXEDO 托盘由 Hyprland 直接启动
+我的 Hyprland 会话里有不少需要长期运行的组件：`fcitx5`、`lianwall`、`qsl-clipd`、`mihomo` 和本地 Pokémon 服务。TUXEDO 托盘由 Hyprland 直接启动
 
 早期这些东西全写在 `hyprland.conf` 的 `exec-once` 里，配置直观，但排查启动失败、重登后的残留进程、异常退出后的恢复都不太方便 
 
@@ -564,12 +564,9 @@ Scrolling 是 Hyprland 新增的一种布局模式，窗口排列在一条 **无
 > Bar / 通知 / 启动器 / 剪贴板 / 灵动岛 / 锁屏 等桌面外壳由 [qsl](#qsl) 单进程承担，**不**走 systemd unit 
 
 会话入口逻辑在 [hypr/lua/autostart.lua](hypr/lua/autostart.lua) / [hypr/hyprland.lua](hypr/hyprland.lua)（import 环境变量 → `start hyprland-session.target` → 拉起 `qs` 等 GUI）。
-##### 依赖（剪贴板相关）
+##### 依赖（剪贴板与截图）
 
-```bash
-sudo pacman -S wl-clipboard cliphist
-paru -S wl-clip-persist
-```
+剪贴板历史、多模态（视频封面 / 多文件 `text/uri-list`）与源应用退出保活已收归自研纯 Rust 守护进程 `qsl-clipd`，**不再依赖 `cliphist` 与 `wl-clip-persist`**；截图使用 `grim` / `slurp`（`wl-clipboard` 仅作可选 CLI 兜底）。
 
 ##### 部署软链
 
@@ -583,9 +580,7 @@ systemctl --user daemon-reload
 systemctl --user enable \
     fcitx5.service \
     lianwall.service \
-    cliphist-watch.service \
-    cliphist-watch-image.service \
-    wl-clip-persist.service
+    qsl-clipd.service
 ```
 
 如果使用本地代理，可另行启用 `mihomo.service`。
@@ -597,15 +592,13 @@ systemctl --user enable \
 | `hyprland-session.target` | 把所有“跟随 Hyprland 会话”的服务挂到这个 target 下，登出时一起停 |
 | `fcitx5.service` | 输入法 |
 | `lianwall.service` | 我自己写的壁纸守护（在 [Github](https://github.com/Yueosa) 主页可以找到） |
-| `cliphist-watch.service` | 后台监听 `wl-paste --type text`，写入 cliphist 文本历史；剪贴板 UI 从这里读 |
-| `cliphist-watch-image.service` | 后台监听 `wl-paste --type image`，写入 cliphist 图片历史（text/image 双路避免 MIME 抢占） |
-| `wl-clip-persist.service` | 接管 regular selection，源应用退出后剪贴板内容仍可粘贴（不动 primary） |
+| `qsl-clipd.service` | 原生 Wayland 多模态剪贴板守护（`zwlr_data_control_v1`），兼顾视频/多文件/截图零副本去重与退出保活 |
 
 ##### 管理命令
 
 ```bash
 systemctl --user status hyprland-session.target
-systemctl --user status fcitx5 lianwall cliphist-watch
+systemctl --user status fcitx5 lianwall qsl-clipd
 systemctl --user restart fcitx5
 journalctl --user -u lianwall -b
 ```

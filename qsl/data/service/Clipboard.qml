@@ -3,11 +3,11 @@ pragma Singleton
 // ============================================================
 // 剪贴板数据 — Clipboard
 // ============================================================
-// 真源仍是 cliphist（磁盘 DB）；本层只缓存 list 元数据 JSON，
-// 给 UI 秒开，不复制原图/全文。
+// 真源是自研 Rust clipd（SQLite WAL + 内容寻址去重 + 多模态 MIME）；
+// 本层只缓存 list 元数据 JSON 给 UI 秒开，不复制原图/视频/全文。
 //
-//   ~/.cache/qsl/clipboard-list.json  ← clipboardctl list 写出
-//   ~/.cache/qsl/clipboard-thumbs/    ← 图片缩略图
+//   ~/.cache/qsl/clipboard-list.json  ← clipd / clipboardctl list 写出
+//   ~/.cache/qsl/thumbs/              ← 缩略图（与 shotctl 共享目录）
 // ============================================================
 // 属性（readonly）：
 //   entries    array   全部条目（id/kind/mime/preview/thumb/width/height）
@@ -138,6 +138,10 @@ Singleton {
         listProc.running = true
     }
 
+    function isVisualKind(kind) {
+        return kind === "image" || kind === "image_file" || kind === "video_file"
+    }
+
     function applyFilter() {
         const q = query.trim().toLowerCase()
         if (q === "") {
@@ -146,7 +150,17 @@ Singleton {
             const out = []
             for (let i = 0; i < entries.length; i++) {
                 const e = entries[i]
-                if ((e.preview || "").toLowerCase().indexOf(q) >= 0)
+                const prev = (e.preview || "").toLowerCase()
+                let matched = prev.indexOf(q) >= 0
+                if (!matched && Array.isArray(e.paths)) {
+                    for (let j = 0; j < e.paths.length; j++) {
+                        if (String(e.paths[j] || "").toLowerCase().indexOf(q) >= 0) {
+                            matched = true
+                            break
+                        }
+                    }
+                }
+                if (matched)
                     out.push(e)
             }
             filtered = out
@@ -154,15 +168,15 @@ Singleton {
         buildRows()
     }
 
-    // 条目 → 行：文本一条一行，连续的图片按 columns 切块
+    // 条目 → 行：文本/文件包一条一行，连续的图片与视频封面按 columns 切块
     function buildRows() {
         const items = filtered || []
         const out = []
         let i = 0
         while (i < items.length) {
-            if (items[i].kind === "image") {
+            if (isVisualKind(items[i].kind)) {
                 const group = []
-                while (i < items.length && items[i].kind === "image") {
+                while (i < items.length && isVisualKind(items[i].kind)) {
                     group.push(items[i])
                     i++
                 }
@@ -269,7 +283,7 @@ Singleton {
 
     Process {
         id: listProc
-        command: [root.ctlPath, "list", "--limit", "100"]
+        command: [root.ctlPath, "list", "--limit", "300"]
         stdout: StdioCollector {
             onStreamFinished: {
                 // stdout 与落盘 JSON 同内容；先用 stdout 更新，避免等 FileView

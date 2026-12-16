@@ -45,12 +45,6 @@ WlSessionLockSurface {
     property real chromeY: 48
     property real wpOpacity: 0
 
-    // Hyprland ext-session-lock-v1 随鼠标把键盘焦点切到哪块屏，哪块屏自动接管交互
-    onActiveChanged: {
-        if (active && !root.exiting && root.context && root.screenName.length > 0)
-            root.context.activeScreen = root.screenName
-    }
-
     function tryUnlock() {
         if (root.exiting || !contentLoader.item)
             return
@@ -158,6 +152,12 @@ WlSessionLockSurface {
         MouseArea {
             anchors.fill: parent
             z: 0
+            // 副屏监听悬停移入：鼠标滑到哪块屏就自动把密码输入与交互迁过去，无需多点一下
+            hoverEnabled: !root.isInteractive
+            onEntered: {
+                if (!root.exiting && !root.isInteractive && root.context && root.screenName.length > 0)
+                    root.context.activeScreen = root.screenName
+            }
             onClicked: {
                 if (root.exiting)
                     return

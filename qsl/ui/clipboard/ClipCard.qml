@@ -35,6 +35,28 @@ Item {
     implicitHeight: (root.listH > 0 ? root.pad + root.listH + root.pad : 0)
         + root.searchH
 
+    function formatSize(bytes) {
+        const b = Number(bytes) || 0
+        if (b <= 0)
+            return ""
+        if (b >= 1073741824)
+            return (b / 1073741824).toFixed(1) + " GB"
+        if (b >= 1048576)
+            return (b / 1048576).toFixed(1) + " MB"
+        if (b >= 1024)
+            return Math.round(b / 1024) + " KB"
+        return b + " B"
+    }
+
+    function formatDuration(secs) {
+        const s = Math.floor(Number(secs) || 0)
+        if (s <= 0)
+            return ""
+        const m = Math.floor(s / 60)
+        const r = s % 60
+        return m + ":" + (r < 10 ? "0" + r : String(r))
+    }
+
     // 吃掉点击，避免穿透到 RailPage 那层「点空白关闭」
     MouseArea {
         anchors.fill: parent
@@ -177,27 +199,50 @@ Item {
                             onClicked: rowItem.s.pasteAt(rowItem.index, 0)
                         }
 
-                        Text {
+                        // 文件条目带前置图标 + 体积角标；纯文本沿用简洁单行样式
+                        RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 14
-                            // 悬停时右端让出叉的位置
                             anchors.rightMargin: textHover.containsMouse ? 34 : 14
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                            maximumLineCount: 1
-                            // 剪贴板里什么都可能有。默认的 AutoText 会把
-                            // "<html><body><img src=file://...>" 认成富文本去渲染、
-                            // 顺手加载里头的本地图片（日志里那串 Invalid base url in
-                            // img tag 就是它）。预览一律按字面画
-                            textFormat: Text.PlainText
-                            text: rowItem.row.entries[0].preview || ""
-                            color: rowItem.isCurrent ? ThemeColors.primaryText : ThemeColors.text
-                            font.pixelSize: Size.fontSize.bodyMedium
-                            font.family: Size.fontSans
+                            spacing: Size.spacing.xs
 
-                            Behavior on color {
-                                enabled: rowItem.s ? rowItem.s.animEnabled : false
-                                CAnim {}
+                            readonly property var entry: rowItem.row.entries[0]
+                            readonly property bool isFiles: !!(entry && entry.kind === "files")
+
+                            Text {
+                                visible: parent.isFiles
+                                text: (parent.entry && Number(parent.entry.file_count) > 1)
+                                    ? "folder_copy" : "attach_file"
+                                font.family: Size.fontIcon
+                                font.pixelSize: Size.iconSize.md
+                                color: rowItem.isCurrent ? ThemeColors.primaryText : ThemeColors.primary
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                textFormat: Text.PlainText
+                                text: parent.entry ? (parent.entry.preview || "") : ""
+                                color: rowItem.isCurrent ? ThemeColors.primaryText : ThemeColors.text
+                                font.pixelSize: Size.fontSize.bodyMedium
+                                font.family: Size.fontSans
+
+                                Behavior on color {
+                                    enabled: rowItem.s ? rowItem.s.animEnabled : false
+                                    CAnim {}
+                                }
+                            }
+
+                            Text {
+                                visible: parent.isFiles && parent.entry && Number(parent.entry.size_bytes) > 0
+                                text: parent.entry ? root.formatSize(parent.entry.size_bytes) : ""
+                                color: rowItem.isCurrent
+                                    ? ThemeColors.withAlpha(ThemeColors.primaryText, 0.8)
+                                    : ThemeColors.textMuted
+                                font.family: Size.fontMono
+                                font.pixelSize: Size.fontSize.labelSmall
                             }
                         }
 
@@ -296,10 +341,80 @@ Item {
                                     anchors.centerIn: parent
                                     visible: !cell.entry.thumb
                                         || thumb.status !== Image.Ready
-                                    text: "\uf03e"
+                                    text: cell.entry.kind === "video_file" ? "\uf03d" : "\uf03e"
                                     font.family: Size.fontMono
                                     font.pixelSize: Size.iconSize.xl
                                     color: ThemeColors.textMuted
+                                }
+
+                                // 视频/文件/零副本截图角标
+                                Rectangle {
+                                    readonly property bool isVideo: cell.entry.kind === "video_file"
+                                    readonly property bool isImgFile: cell.entry.kind === "image_file"
+                                    readonly property bool isShotRef: cell.entry.kind === "image"
+                                        && String(cell.entry.source_path || "").indexOf("/Screenshots/") >= 0
+                                    readonly property string durText: isVideo
+                                        ? root.formatDuration(cell.entry.duration) : ""
+                                    visible: isVideo || isImgFile || isShotRef
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    anchors.margins: 5
+                                    width: badgeRow.implicitWidth + 10
+                                    height: 18
+                                    radius: Size.rounding.full
+                                    color: isVideo
+                                        ? ThemeColors.primary
+                                        : Qt.rgba(0, 0, 0, 0.58)
+
+                                    Row {
+                                        id: badgeRow
+                                        anchors.centerIn: parent
+                                        spacing: 2
+                                        Text {
+                                            visible: parent.parent.isVideo
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "play_arrow"
+                                            font.family: Size.fontIcon
+                                            font.pixelSize: Size.iconSize.sm
+                                            color: ThemeColors.primaryText
+                                        }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: parent.parent.isVideo
+                                                ? (parent.parent.durText.length > 0 ? parent.parent.durText : "视频")
+                                                : (parent.parent.isImgFile ? "文件" : "截图")
+                                            color: parent.parent.isVideo ? ThemeColors.primaryText : "#ffffff"
+                                            font.family: Size.fontSans
+                                            font.pixelSize: Size.fontSize.labelSmall
+                                            font.bold: parent.parent.isVideo
+                                        }
+                                    }
+                                }
+
+                                // 视频/图片文件底部文件名与体积条
+                                Rectangle {
+                                    visible: cell.entry.kind === "video_file"
+                                        || cell.entry.kind === "image_file"
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: 22
+                                    color: Qt.rgba(0, 0, 0, 0.58)
+
+                                    Text {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 6
+                                        verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
+                                        textFormat: Text.PlainText
+                                        text: (cell.entry.preview || "")
+                                            + (Number(cell.entry.size_bytes) > 0
+                                                ? (" · " + root.formatSize(cell.entry.size_bytes)) : "")
+                                        color: "#ffffff"
+                                        font.family: Size.fontSans
+                                        font.pixelSize: Size.fontSize.labelSmall
+                                    }
                                 }
 
                                 Rectangle {

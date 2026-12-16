@@ -11,7 +11,7 @@
 --         后台守护进程：崩溃自动重启，不受 Hyprland reload 影响
 --         本文件通过 systemctl start/stop 控制 target 的启停
 --         所有 PartOf 该 target 的服务会同步启停
---         例：fcitx5, cliphist, lianwall, mihomo
+--         例：fcitx5, qsl-clipd, lianwall, mihomo
 --
 --       Layer 3 — Hyprland exec 层（hyprland.start 事件）
 --         GUI 应用：需要 Wayland 环境，跟随 Hyprland 同生共死
