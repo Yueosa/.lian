@@ -96,6 +96,13 @@ ShellRoot {
     }
 
     IpcHandler {
+        target: "shots"
+        function toggle() { Panels.dispatch("shots", "toggle", "") }
+        function open() { Panels.dispatch("shots", "open", "") }
+        function close() { Panels.dispatch("shots", "close", "") }
+    }
+
+    IpcHandler {
         target: "tiles"
         function toggle() { Panels.dispatch("tiles", "toggle", "") }
         function open() { Panels.dispatch("tiles", "open", "") }

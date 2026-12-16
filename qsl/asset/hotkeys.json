@@ -80,9 +80,10 @@
           "id": "capture",
           "title": "屏幕截图",
           "items": [
+            { "keys": "Super+D", "desc": "截图管理器（多屏按需拼图）" },
             { "keys": "Super+Shift+S", "desc": "切换当前窗口的截图不透明模式" },
             { "keys": "Ctrl+Alt+A", "desc": "区域截图" },
-            { "keys": "Ctrl+Alt+Q", "desc": "全屏截图" }
+            { "keys": "Ctrl+Alt+Q", "desc": "全屏截图（秒截焦点屏 + 异步补副屏）" }
           ]
         },
         {

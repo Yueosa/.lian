@@ -1,0 +1,3 @@
+module qs.ui.shots
+ShotPanel 1.0 ShotPanel.qml
+ShotCard 1.0 ShotCard.qml

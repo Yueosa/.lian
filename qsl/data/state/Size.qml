@@ -218,6 +218,7 @@ Singleton {
         readonly property int zWidth: Config.panels.zWidth
         readonly property int zListHeight: Config.panels.zListHeight
         readonly property int xWidth: Config.panels.xWidth
+        readonly property int dWidth: Config.panels.dWidth
     }
 
     // ============================================================

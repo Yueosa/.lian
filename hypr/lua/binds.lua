@@ -88,6 +88,7 @@ hl.bind(mainMod .. " + B", sh(browser))
 -- ============================================================
 
 hl.bind(mainMod .. " + A", qs("launcher", "toggle"))
+hl.bind(mainMod .. " + D", qs("shots", "toggle"))  -- 截图管理器（多屏拓扑拼图 / 历史分页）
 hl.bind(mainMod .. " + Z", qs("clipboard", "toggle"))
 hl.bind(mainMod .. " + X", qs("tiles", "toggle"))  -- 磁贴（执行区 / 服务区）
 hl.bind(mainMod .. " + J", qs("note", "toggle"))  -- 笔记：唤出/焦点切换（Esc 关闭）

@@ -16,6 +16,7 @@ import qs.ui.note
 import qs.ui.notif
 import qs.ui.power
 import qs.ui.rightbar
+import qs.ui.shots
 import qs.ui.tiles
 
 Item {
@@ -34,11 +35,11 @@ Item {
     readonly property bool wantsOverlay: leftbar.wantsOverlay
         || rightbar.wantsOverlay || notifCenter.wantsOverlay
         || launcher.wantsOverlay || clipboard.wantsOverlay
-        || tiles.wantsOverlay || power.wantsOverlay
+        || shots.wantsOverlay || tiles.wantsOverlay || power.wantsOverlay
     readonly property bool wantsKeyboard: leftbar.wantsKeyboard
         || rightbar.wantsKeyboard || notifCenter.wantsKeyboard
         || launcher.wantsKeyboard || clipboard.wantsKeyboard
-        || tiles.wantsKeyboard || power.wantsKeyboard
+        || shots.wantsKeyboard || tiles.wantsKeyboard || power.wantsKeyboard
         || note.wantsKeyboard
 
     // 框窗算 mask 用：开态是整条，关态 0×0
@@ -47,6 +48,7 @@ Item {
     readonly property Item notifHitBox: notifCenter.hitBox
     readonly property Item launcherHitBox: launcher.hitBox
     readonly property Item clipboardHitBox: clipboard.hitBox
+    readonly property Item shotsHitBox: shots.hitBox
     readonly property Item tilesHitBox: tiles.hitBox
     readonly property Item powerHitBox: power.hitBox
     readonly property Item noteHitBox: note.hitBox
@@ -74,6 +76,10 @@ Item {
 
     ClipHistory {
         id: clipboard
+    }
+
+    ShotPanel {
+        id: shots
     }
 
     TilePanel {
@@ -109,6 +115,11 @@ Item {
             if (action === "toggle") clipboard.toggle()
             else if (action === "open") clipboard.openPage("clips")
             else if (action === "close") clipboard.closeWindow()
+            break
+        case "shots":
+            if (action === "toggle") shots.toggle()
+            else if (action === "open") shots.openPage("shots")
+            else if (action === "close") shots.closeWindow()
             break
         case "tiles":
             if (action === "toggle") tiles.toggle()

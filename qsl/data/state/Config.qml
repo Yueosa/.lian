@@ -170,6 +170,8 @@ Singleton {
         // X = bottomrail 右段。3 列磁贴：420 让每格 ~127 宽，装得下
         // 「剪贴板记录」这种四字标题 + 底下一行注解
         readonly property int xWidth: root._clampInt("panels.x.width", 420, 300, 900)
+        // D = bottomrail 中段宽面板（截图管理器：左侧分页缩略图网格 + 右侧多屏拓扑拼图台）
+        readonly property int dWidth: root._clampInt("panels.d.width", 860, 520, 1200)
     }
 
     // ============================================================

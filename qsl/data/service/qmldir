@@ -17,6 +17,7 @@ singleton Note 1.0 Note.qml
 singleton Notification 1.0 Notification.qml
 singleton Reminder 1.0 Reminder.qml
 singleton Session 1.0 Session.qml
+singleton Shots 1.0 Shots.qml
 singleton Sysmon 1.0 Sysmon.qml
 singleton Systemd 1.0 Systemd.qml
 singleton Tiles 1.0 Tiles.qml
