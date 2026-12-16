@@ -105,22 +105,22 @@ fn choose_mime(mimes: &[String]) -> Option<(String, &'static str)> {
             return None;
         }
     }
-    // 1) 文件/视频优先（必须在 text/plain 之前，否则文件管理器复制会被降级成纯路径）
-    for pref in ["x-special/gnome-copied-files", "text/uri-list"] {
-        if mimes.iter().any(|m| m == pref) {
-            return Some((pref.to_string(), "uri"));
+    // 1) 文件/视频优先（优先标准 text/uri-list，再回退 gnome-copied-files，前缀匹配带 charset 参数）
+    for pref in ["text/uri-list", "x-special/gnome-copied-files"] {
+        if let Some(m) = mimes.iter().find(|m| m.as_str() == pref || m.starts_with(&format!("{};", pref))) {
+            return Some((m.clone(), "uri"));
         }
     }
     // 2) 原始图片
     for pref in ["image/png", "image/webp", "image/jpeg", "image/gif", "image/bmp"] {
-        if mimes.iter().any(|m| m == pref) {
-            return Some((pref.to_string(), "image"));
+        if let Some(m) = mimes.iter().find(|m| m.as_str() == pref || m.starts_with(&format!("{};", pref))) {
+            return Some((m.clone(), "image"));
         }
     }
     // 3) 纯文本
     for pref in ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"] {
-        if mimes.iter().any(|m| m == pref) {
-            return Some((pref.to_string(), "text"));
+        if let Some(m) = mimes.iter().find(|m| m.as_str() == pref || m.starts_with(&format!("{};", pref))) {
+            return Some((m.clone(), "text"));
         }
     }
     None
@@ -294,9 +294,11 @@ impl Dispatch<ZwlrDataControlDeviceV1, ()> for ClipState {
                 state.self_owning = false;
 
                 let Some((chosen_mime, category)) = choose_mime(&mimes) else {
+                    eprintln!("clipd: skip selection mimes={:?}", mimes);
                     offer.destroy();
                     return;
                 };
+                eprintln!("clipd: capture category={} mime={} (all={:?})", category, chosen_mime, mimes);
 
                 let Ok((read_fd, write_fd)) = make_pipe() else {
                     offer.destroy();
@@ -317,15 +319,29 @@ impl Dispatch<ZwlrDataControlDeviceV1, ()> for ClipState {
                     };
                     let bytes = read_pipe_bounded(read_fd, limit);
                     if bytes.is_empty() {
+                        eprintln!("clipd: empty read for {}", chosen_mime);
                         return;
                     }
                     let Ok(db) = store::open_db() else {
                         return;
                     };
+                    let mut enrich_task: Option<(i64, String, std::path::PathBuf)> = None;
                     let ingested_id: Option<i64> = match category {
                         "uri" => {
                             let raw = String::from_utf8_lossy(&bytes);
-                            store::ingest_uris(&db, &raw).ok().flatten().map(|(id, _, _)| id)
+                            match store::ingest_uris_fast(&db, &raw) {
+                                Ok(Some((id, kind, paths))) => {
+                                    if (kind == "video_file" || kind == "image_file") && paths.len() == 1 {
+                                        enrich_task = Some((id, kind, std::path::PathBuf::from(&paths[0])));
+                                    }
+                                    Some(id)
+                                }
+                                Ok(None) => None,
+                                Err(e) => {
+                                    eprintln!("clipd: ingest_uris error: {}", e);
+                                    None
+                                }
+                            }
                         }
                         "image" => store::ingest_image_bytes(&db, &chosen_mime, &bytes)
                             .ok()
@@ -345,6 +361,10 @@ impl Dispatch<ZwlrDataControlDeviceV1, ()> for ClipState {
                                 }
                             }
                         }
+                    }
+                    // 阶段 2：后台非阻塞补封面/时长（不影响秒入库与 Super+Z 立刻可见）
+                    if let Some((eid, ekind, epath)) = enrich_task {
+                        store::enrich_media_entry(eid, &ekind, &epath);
                     }
                 });
             }
@@ -476,13 +496,18 @@ fn handle_ipc_client(
         },
         "offer_image_file" => match req.path {
             Some(p) if !p.is_empty() => match store::open_db() {
-                Ok(db) => match store::ingest_image_file_ref(&db, Path::new(&p)) {
-                    Ok(Some(id)) => {
+                Ok(db) => match store::ingest_image_file_ref_fast(&db, Path::new(&p)) {
+                    Ok(Some((id, abs, need_thumb))) => {
                         let _ = store::refresh_list_cache(&db);
                         if let Some(rec) = store::load_record(&db, id) {
                             if let Some(payload) = store::build_offer_payload(&rec) {
                                 let _ = state.set_selection(payload, qh);
                             }
+                        }
+                        if need_thumb {
+                            thread::spawn(move || {
+                                store::enrich_media_entry(id, "image", &abs);
+                            });
                         }
                         IpcResp {
                             ok: true,

@@ -47,6 +47,7 @@ RailPage {
     // 往下收：列表瞬间空掉、contentY 弹回顶部，看着是「焦点先跳回顶部，然后
     // 窗口赖着不走」（探针实测：model=0 的同时还有 5 行在屏幕上淡出）
     onOpenChanged: {
+        Clipboard.panelOpen = open
         if (open) {
             releaseDelay.stop()
             Clipboard.hydrate()

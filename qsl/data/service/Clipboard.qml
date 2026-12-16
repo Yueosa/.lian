@@ -52,6 +52,8 @@ Singleton {
     property var filtered: []
     property string query: ""
     property bool loading: false
+    // 面板展开期间才监听 clipboard-list.json，让后台异步抽出的视频封面实时刷进视野
+    property bool panelOpen: false
 
     // 内容版本。rows 是增量 ListModel，行数变化它自己会通知；但**行数不变而
     // 行内容变了**（删掉一条又来了一条、图片组从 3 张变 2 张）它推不出去，
@@ -272,9 +274,13 @@ Singleton {
     FileView {
         id: listCache
         path: root.listCachePath
-        // 只在 hydrate() 时读盘；不 watch，避免 list 写缓存后重复 parse
-        watchChanges: false
+        // 仅面板展开时监听：视频封面/大截图后台补齐后立刻刷入列表，关窗后零监听开销
+        watchChanges: root.panelOpen
         onLoaded: root.applyCacheText(text())
+        onFileChanged: {
+            if (root.panelOpen && !root.loading)
+                reload()
+        }
         onLoadFailed: {
             if (root.entries.length === 0)
                 root.applyParsed([])

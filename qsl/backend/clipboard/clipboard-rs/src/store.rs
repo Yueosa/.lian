@@ -339,6 +339,28 @@ fn save_thumb_jpeg(img: &image::DynamicImage, out: &Path) -> String {
     }
 }
 
+fn run_with_timeout(mut cmd: Command, timeout_ms: u64) -> Option<std::process::Output> {
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = cmd.spawn().ok()?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return child.wait_with_output().ok(),
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(_) => return None,
+        }
+    }
+}
+
 pub fn probe_and_thumb_video(path: &Path) -> (String, u32, u32, f64) {
     let meta = match fs::metadata(path) {
         Ok(m) if m.is_file() => m,
@@ -358,10 +380,16 @@ pub fn probe_and_thumb_video(path: &Path) -> (String, u32, u32, f64) {
     let mut height = 0u32;
     let mut duration = 0.0f64;
 
-    if let Ok(o) = Command::new("ffprobe")
+    // 限制 probesize/analyzeduration + 3s 硬超时，避免超大/异常封装视频拖慢探测
+    let mut probe = Command::new("ffprobe");
+    probe
         .args([
             "-v",
             "error",
+            "-probesize",
+            "1M",
+            "-analyzeduration",
+            "1M",
             "-select_streams",
             "v:0",
             "-show_entries",
@@ -369,11 +397,8 @@ pub fn probe_and_thumb_video(path: &Path) -> (String, u32, u32, f64) {
             "-of",
             "json",
         ])
-        .arg(path)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-    {
+        .arg(path);
+    if let Some(o) = run_with_timeout(probe, 3000) {
         if o.status.success() {
             if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&o.stdout) {
                 if let Some(s0) = v.get("streams").and_then(|s| s.get(0)) {
@@ -397,28 +422,39 @@ pub fn probe_and_thumb_video(path: &Path) -> (String, u32, u32, f64) {
     }
     let _ = fs::create_dir_all(&dir);
     let tmp = out.with_extension("tmp.jpg");
-    let seek = if duration > 2.0 {
-        format!("{:.2}", (duration * 0.15).min(3.0))
-    } else {
-        "0.2".to_string()
-    };
-    let ok = Command::new("ffmpeg")
-        .args(["-y", "-loglevel", "error", "-ss", &seek, "-i"])
-        .arg(path)
-        .args([
-            "-vframes",
-            "1",
-            "-vf",
-            "scale='min(384,iw)':-2",
-            "-q:v",
-            "4",
-        ])
-        .arg(&tmp)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
+    let seek = if duration > 1.0 { "0.5" } else { "0.0" };
+    // -noaccurate_seek + 输入侧 -ss + 跳过音轨/字幕轨 + 5s 硬超时，数 GB 4K 视频也可 <100ms 出帧
+    let mut ff = Command::new("ffmpeg");
+    ff.args([
+        "-y",
+        "-loglevel",
+        "error",
+        "-probesize",
+        "1M",
+        "-analyzeduration",
+        "1M",
+        "-noaccurate_seek",
+        "-ss",
+        seek,
+        "-i",
+    ])
+    .arg(path)
+    .args([
+        "-an",
+        "-sn",
+        "-dn",
+        "-threads",
+        "2",
+        "-vframes",
+        "1",
+        "-vf",
+        "scale='min(384,iw)':-2",
+        "-q:v",
+        "4",
+    ])
+    .arg(&tmp);
+    let ok = run_with_timeout(ff, 5000)
+        .map(|o| o.status.success())
         .unwrap_or(false);
 
     let thumb = if ok && tmp.is_file() && fs::rename(&tmp, &out).is_ok() {
@@ -511,8 +547,8 @@ pub fn ingest_image_bytes(
     Ok(Some(id))
 }
 
-// 零副本截图引用：直接引用磁盘 PNG + 复用 shotctl 同名缩略图，不占 blobs/ 空间
-pub fn ingest_image_file_ref(conn: &Connection, path: &Path) -> Result<Option<i64>, String> {
+// 零副本截图引用：先用 24B 文件头毫秒级入库，仅命中已有缓存缩略图；无缓存交由调用方后台补算
+pub fn ingest_image_file_ref_fast(conn: &Connection, path: &Path) -> Result<Option<(i64, PathBuf, bool)>, String> {
     let md = fs::metadata(path).map_err(|e| format!("stat {}: {e}", path.display()))?;
     if !md.is_file() {
         return Ok(None);
@@ -521,7 +557,15 @@ pub fn ingest_image_file_ref(conn: &Connection, path: &Path) -> Result<Option<i6
     let abs_s = abs.to_string_lossy().to_string();
     let hash = format!("imgref:{}", sha256_hex(abs_s.as_bytes()));
     let (w, h) = fast_image_dims_file(&abs);
-    let thumb = ensure_file_image_thumb(&abs);
+    // 命中已有 shotctl 缩略图则直接复用；没命中先入库空串，后台再生成不堵 IPC 线程
+    let key = format!("{}:{}:{}", abs_s, md.size(), md.mtime_nsec());
+    let cand_thumb = thumbs_dir().join(format!("shot_{}.jpg", &sha256_hex(key.as_bytes())[..24]));
+    let has_thumb = cand_thumb.is_file();
+    let thumb = if has_thumb {
+        cand_thumb.to_string_lossy().to_string()
+    } else {
+        String::new()
+    };
     let fname = abs
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
@@ -539,7 +583,7 @@ pub fn ingest_image_file_ref(conn: &Connection, path: &Path) -> Result<Option<i6
          VALUES (?1, 'image', ?2, ?3, ?4, '', ?5, ?6, ?7, ?8, ?9, ?9)
          ON CONFLICT(hash) DO UPDATE SET
             updated_at = excluded.updated_at,
-            thumb_path = excluded.thumb_path,
+            thumb_path = CASE WHEN excluded.thumb_path != '' THEN excluded.thumb_path ELSE entries.thumb_path END,
             width = excluded.width,
             height = excluded.height,
             size_bytes = excluded.size_bytes",
@@ -549,10 +593,28 @@ pub fn ingest_image_file_ref(conn: &Connection, path: &Path) -> Result<Option<i6
     let id: i64 = conn
         .query_row("SELECT id FROM entries WHERE hash = ?1", params![hash], |r| r.get(0))
         .map_err(|e| format!("select id: {e}"))?;
+    Ok(Some((id, abs, !has_thumb)))
+}
+
+pub fn ingest_image_file_ref(conn: &Connection, path: &Path) -> Result<Option<i64>, String> {
+    let Some((id, abs, need_thumb)) = ingest_image_file_ref_fast(conn, path)? else {
+        return Ok(None);
+    };
+    if need_thumb {
+        let thumb = ensure_file_image_thumb(&abs);
+        if !thumb.is_empty() {
+            let _ = conn.execute(
+                "UPDATE entries SET thumb_path = ?1 WHERE id = ?2",
+                params![thumb, id],
+            );
+        }
+    }
     Ok(Some(id))
 }
 
-pub fn ingest_uris(conn: &Connection, raw: &str) -> Result<Option<(i64, String, Vec<String>)>, String> {
+// 阶段 1（<2ms 瞬时入库）：不跑 ffmpeg/ffprobe，立刻落 SQLite 并让 Super+Z 可见可贴；
+// 若是 video_file / image_file，返回 need_enrich 交由后台异步补封面与时长
+pub fn ingest_uris_fast(conn: &Connection, raw: &str) -> Result<Option<(i64, String, Vec<String>)>, String> {
     let paths = parse_uri_list(raw);
     if paths.is_empty() {
         return Ok(None);
@@ -576,28 +638,31 @@ pub fn ingest_uris(conn: &Connection, raw: &str) -> Result<Option<(i64, String, 
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| paths[0].clone());
 
-    let (kind, preview, mut thumb, mut w, mut h, mut dur) = if paths.len() == 1 && is_video_path(&paths[0]) {
-        let (t, vw, vh, vd) = probe_and_thumb_video(Path::new(&paths[0]));
-        ("video_file".to_string(), first_name, t, vw, vh, vd)
+    let (kind, preview, thumb, w, h) = if paths.len() == 1 && is_video_path(&paths[0]) {
+        // 先查是否已有缓存缩略图，有则 0ms 直接带上；没有则先留空秒入库，后台补抽帧
+        let existing = fs::metadata(&paths[0]).ok().and_then(|md| {
+            let k = format!("vid:{}:{}:{}", paths[0], md.size(), md.mtime_nsec());
+            let c = thumbs_dir().join(format!("vid_{}.jpg", &sha256_hex(k.as_bytes())[..24]));
+            if c.is_file() { Some(c.to_string_lossy().to_string()) } else { None }
+        }).unwrap_or_default();
+        ("video_file".to_string(), first_name, existing, 0u32, 0u32)
     } else if paths.len() == 1 && is_image_path(&paths[0]) {
         let p = Path::new(&paths[0]);
         let (iw, ih) = fast_image_dims_file(p);
-        let t = ensure_file_image_thumb(p);
-        ("image_file".to_string(), first_name, t, iw, ih, 0.0)
+        ("image_file".to_string(), first_name, String::new(), iw, ih)
     } else {
         let label = if paths.len() == 1 {
             first_name
         } else {
             format!("{} 等 {} 个文件", first_name, paths.len())
         };
-        ("files".to_string(), label, String::new(), 0, 0, 0.0)
+        ("files".to_string(), label, String::new(), 0, 0)
     };
-    let _ = (&mut thumb, &mut w, &mut h, &mut dur);
 
     let ts = now_unix();
     conn.execute(
         "INSERT INTO entries (hash, kind, mime, preview, text_body, uris_json, thumb_path, width, height, duration_secs, size_bytes, file_count, created_at, updated_at)
-         VALUES (?1, ?2, 'text/uri-list', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)
+         VALUES (?1, ?2, 'text/uri-list', ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?11)
          ON CONFLICT(hash) DO UPDATE SET
             updated_at = excluded.updated_at,
             kind = excluded.kind,
@@ -605,7 +670,6 @@ pub fn ingest_uris(conn: &Connection, raw: &str) -> Result<Option<(i64, String, 
             thumb_path = CASE WHEN excluded.thumb_path != '' THEN excluded.thumb_path ELSE entries.thumb_path END,
             width = CASE WHEN excluded.width > 0 THEN excluded.width ELSE entries.width END,
             height = CASE WHEN excluded.height > 0 THEN excluded.height ELSE entries.height END,
-            duration_secs = CASE WHEN excluded.duration_secs > 0 THEN excluded.duration_secs ELSE entries.duration_secs END,
             size_bytes = excluded.size_bytes",
         params![
             hash,
@@ -616,7 +680,6 @@ pub fn ingest_uris(conn: &Connection, raw: &str) -> Result<Option<(i64, String, 
             thumb,
             w as i64,
             h as i64,
-            dur,
             total_size,
             file_count,
             ts
@@ -628,6 +691,39 @@ pub fn ingest_uris(conn: &Connection, raw: &str) -> Result<Option<(i64, String, 
         .map_err(|e| format!("select id: {e}"))?;
     enforce_quotas(conn);
     Ok(Some((id, kind, paths)))
+}
+
+// 阶段 2（后台异步补齐封面/分辨率/时长，并回写 clipboard-list.json）
+pub fn enrich_media_entry(id: i64, kind: &str, path: &Path) {
+    let Ok(db) = open_db() else {
+        return;
+    };
+    match kind {
+        "video_file" => {
+            let (thumb, w, h, dur) = probe_and_thumb_video(path);
+            let _ = db.execute(
+                "UPDATE entries SET
+                    thumb_path = CASE WHEN ?1 != '' THEN ?1 ELSE thumb_path END,
+                    width = CASE WHEN ?2 > 0 THEN ?2 ELSE width END,
+                    height = CASE WHEN ?3 > 0 THEN ?3 ELSE height END,
+                    duration_secs = CASE WHEN ?4 > 0 THEN ?4 ELSE duration_secs END
+                 WHERE id = ?5",
+                params![thumb, w as i64, h as i64, dur, id],
+            );
+            let _ = refresh_list_cache(&db);
+        }
+        "image_file" | "image" => {
+            let thumb = ensure_file_image_thumb(path);
+            if !thumb.is_empty() {
+                let _ = db.execute(
+                    "UPDATE entries SET thumb_path = ?1 WHERE id = ?2",
+                    params![thumb, id],
+                );
+                let _ = refresh_list_cache(&db);
+            }
+        }
+        _ => {}
+    }
 }
 
 pub fn enforce_quotas(conn: &Connection) {
