@@ -1,14 +1,15 @@
-// WallpaperPage — 卷轴浏览，本页自管顺序
-// ← → 只移焦点；Enter / 再点焦点才 set。上一张下一张按本页列表 set，
-// 不走 lianwall next/prev（那会刷新 space 把顺序打乱）。
-// 第一次按文件名排好，之后只按 path 增删改元数据。
+// WallpaperPage — 单屏壁纸卷轴浏览，本页自管顺序与朝向筛选
+// ← → 只移焦点；Enter / 再点焦点才对当前 screenName 应用；Space 切换「适配本屏 / 全部」。
+// 上一张/下一张按本页当前列表对本屏 set，不走 lianwall next/prev（那会刷新 space 打乱顺序）。
+// 竖屏自动切换竖版卡片比例，让竖屏壁纸预览不被裁成横条。
 //
 // 高度预算（wallpaperHeight 324，减 margins 20 = 304 可用）：
-//   顶栏 42 + 间距 8 + 卷轴区 254，焦点卡 ~300×198 上下各留 28
+//   顶栏 42 + 间距 8 + 卷轴区 254（横屏卡 ~301×199，竖屏卡 ~161×238）
 
 import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
+import Quickshell
 import qs.Components
 import qs.data.state
 import qs.data.service
@@ -19,6 +20,33 @@ FocusScope {
     property string screenName: ""
     property int focusIndex: 0
     property var reel: []
+    // 默认仅展示适配当前屏幕朝向（横屏/竖屏）的候选壁纸；Space 或顶部胶囊可切「全部」
+    property bool showAll: false
+    property int _detailToken: 0
+    property bool _lastSyncedShowAll: false
+
+    // 0ms 即时拿到当前屏逻辑朝向（防首帧横卡跳竖卡），随后由 lianwall outputs 结果兜底
+    readonly property string screenOrientation: {
+        if (Lianwall.activeOutput === root.screenName && Lianwall.screenOrientation.length > 0)
+            return Lianwall.screenOrientation
+        const screens = Quickshell.screens
+        if (screens) {
+            for (let i = 0; i < screens.length; i++) {
+                const s = screens[i]
+                if (s && s.name === root.screenName) {
+                    if (s.width > s.height)
+                        return "landscape"
+                    if (s.height > s.width)
+                        return "portrait"
+                    return "square"
+                }
+            }
+        }
+        return "landscape"
+    }
+    readonly property bool isPortraitScreen: screenOrientation === "portrait"
+    readonly property string orientationLabel: isPortraitScreen ? "竖屏"
+        : (screenOrientation === "landscape" ? "横屏" : "方形")
 
     readonly property var focusedItem: {
         if (focusIndex < 0 || focusIndex >= reel.length)
@@ -27,10 +55,18 @@ FocusScope {
     }
 
     Component.onCompleted: {
-        Lianwall.setDetailActive(true)
+        _detailToken = Lianwall.acquireDetail(root.screenName)
         forceActiveFocus()
     }
-    Component.onDestruction: Lianwall.setDetailActive(false)
+    Component.onDestruction: Lianwall.releaseDetail(_detailToken)
+
+    onScreenNameChanged: {
+        if (_detailToken > 0 && Lianwall.activeOutput !== root.screenName) {
+            reel = []
+            focusIndex = 0
+            _detailToken = Lianwall.acquireDetail(root.screenName)
+        }
+    }
 
     function clampFocus() {
         if (reel.length <= 0) {
@@ -45,7 +81,7 @@ FocusScope {
             if (reel[i] && reel[i].is_current)
                 return i
         }
-        return focusIndex
+        return 0
     }
 
     function applyDelta(delta) {
@@ -68,19 +104,53 @@ FocusScope {
     }
 
     function snapFocusToCurrent() {
-        const i = appliedIndex()
-        if (i >= 0)
-            focusIndex = i
+        focusIndex = appliedIndex()
         clampFocus()
     }
 
-    function syncReel() {
-        const incoming = Lianwall.items || []
-        if (incoming.length === 0) {
+    function setFilter(all) {
+        const next = !!all
+        if (root.showAll === next) {
+            root.forceActiveFocus()
+            return
+        }
+        if (sliding) {
+            slideAbort = true
+            slideAnim.stop()
+            slideShift = 0
+            sliding = false
+            slideAbort = false
+        }
+        root.showAll = next
+        syncReel(true)
+        root.forceActiveFocus()
+    }
+
+    function toggleFilter() {
+        setFilter(!root.showAll)
+    }
+
+    function syncReel(forceRebuild) {
+        const rawIncoming = Lianwall.items || []
+        if (rawIncoming.length === 0) {
             if (!Lianwall.loading)
                 reel = []
             return
         }
+
+        const incoming = root.showAll
+            ? rawIncoming
+            : rawIncoming.filter(it => it && it.fits_screen)
+
+        if (incoming.length === 0) {
+            reel = []
+            focusIndex = 0
+            _lastSyncedShowAll = root.showAll
+            return
+        }
+
+        const prevFocusedPath = focusedItem ? String(focusedItem.path || "") : ""
+        const filterChanged = !!forceRebuild || (_lastSyncedShowAll !== root.showAll)
 
         const byPath = {}
         for (let i = 0; i < incoming.length; i++) {
@@ -97,15 +167,31 @@ FocusScope {
             }
         }
 
-        if (reel.length === 0 || !overlap) {
+        if (reel.length === 0 || !overlap || filterChanged) {
             const next = incoming.slice()
             next.sort((a, b) => String(a.filename || "").localeCompare(
                 String(b.filename || ""), "en", { numeric: true }))
             const wasPopulated = reel.length > 0
             reel = next
-            snapFocusToCurrent()
-            // 整批换掉 = 切了图片/视频模式：delegate 全销毁重建，让入场
-            // 动画再走一遍把这段盖住（否则是一屏卡片凭空跳出来）
+            _lastSyncedShowAll = root.showAll
+
+            // 切筛选范围时尽量保住刚才聚焦的那张；切模式/初次加载则对齐本屏当前壁纸
+            let targetIdx = -1
+            if (filterChanged && prevFocusedPath.length > 0) {
+                for (let i = 0; i < next.length; i++) {
+                    if (next[i] && next[i].path === prevFocusedPath) {
+                        targetIdx = i
+                        break
+                    }
+                }
+            }
+            if (targetIdx >= 0)
+                focusIndex = targetIdx
+            else
+                snapFocusToCurrent()
+            clampFocus()
+
+            // 整批换掉（切模式或切筛选）：delegate 重建，重播入场动画盖住跳变
             if (wasPopulated)
                 stagger.restart()
             return
@@ -132,7 +218,7 @@ FocusScope {
 
     Connections {
         target: Lianwall
-        function onItemsChanged() { Qt.callLater(root.syncReel) }
+        function onItemsChanged() { Qt.callLater(() => root.syncReel(false)) }
     }
 
     // 焦点绕圈走。不夹在 [0, n-1]：夹住的话走到列表两端，卷轴一侧就空掉
@@ -179,7 +265,7 @@ FocusScope {
 
     function moveFocus(delta) {
         const n = reel.length
-        if (n <= 0 || delta === 0)
+        if (n <= 1 || delta === 0)
             return
         settleSlide(delta)
         const steps = Math.max(-3, Math.min(3, delta))
@@ -245,6 +331,10 @@ FocusScope {
         root.moveFocus(1)
         e.accepted = true
     }
+    Keys.onSpacePressed: (e) => {
+        root.toggleFilter()
+        e.accepted = true
+    }
     Keys.onReturnPressed: (e) => { activateFocused(); e.accepted = true }
     Keys.onEnterPressed: (e) => { activateFocused(); e.accepted = true }
 
@@ -280,16 +370,13 @@ FocusScope {
     // ---- 卷轴几何 ----
     //
     // 一屏 5 张实卡（dist 0/1/2），再往外 dist 3 那格淡到 0 当出入场位。
-    // 焦点卡压在邻居上面，左右两张各往它底下塞一截，所以同样的宽度能放
-    // 更大的卡：平铺 5 张在 860 宽里焦点卡只有 251，叠起来能到 300。
-    //
-    // 尺寸不写死，从可用区反算——改岛宽不用回来改这里。
-    // 总跨度 = 2 × (d2 中心 + d2 半宽) = 2.858 × base，推导见 slotOffset
+    // 横屏用 3:2 横卡（shotAspect=0.66），竖屏自适应约 2:3 竖卡（shotAspect=1.48），
+    // 卡片轮廓与当前屏幕朝向一致，竖屏壁纸不会被裁成窄横条。
     readonly property var shotScale: [1.0, 0.683, 0.466]
     readonly property var shotOpacities: [1.0, 0.9, 0.7]
-    readonly property real shotAspect: 0.66     // 高 / 宽，3:2 照片比
-    readonly property real overlap1: 0.12       // d1 往焦点底下塞进去的比例
-    readonly property real overlap2: 0.10
+    readonly property real shotAspect: isPortraitScreen ? 1.48 : 0.66
+    readonly property real overlap1: isPortraitScreen ? 0.04 : 0.12
+    readonly property real overlap2: isPortraitScreen ? 0.04 : 0.10
 
     property real reelW: 0
     property real reelH: 0
@@ -299,23 +386,12 @@ FocusScope {
             return 120
         const byW = reelW / 2.858
         const byH = (reelH - 16) / shotAspect
-        return Math.max(120, Math.min(byW, byH))
+        return Math.max(110, Math.min(byW, byH))
     }
-    // 解码尺寸只跟岛宽走，不跟滑动走。绑 slot.width 的话 400ms 里
-    // sourceSize 每帧都变，等于 7 张图连着重解码，cache:false 再把
-    // 每一帧都丢掉——←→ 闪的就是这个
-    readonly property int thumbSource: Math.round(shotBase * 1.4)
+    // 解码尺寸按卡最长边跟岛宽走，不跟滑动走（防止 400ms 滑动期逐帧重解码）
+    readonly property int thumbSource: Math.round(Math.max(shotBase, shotBase * shotAspect) * 1.4)
 
     // 只给焦点附近这么多格真正加载图片。
-    //
-    // 第 8 轮为了止闪，把「每张壁纸一个 delegate、source 一辈子不改」和
-    // asynchronous: false 一起上了。闪是止住了，但 source 是无条件设的，
-    // 于是进页面要把**全部** 49 张同步解码完才还回主线程：实测烧 260ms CPU，
-    // 期间连 IPC 都应答不了（94ms）。切图片/视频模式时整个 reel 被换掉，
-    // delegate 全部重建，再来一遍。
-    //
-    // onStage 是 dist < 3.2，留 2 格余量。按住方向键 40ms 一发，
-    // 两格够异步解码追上（一张 720×720 的 jpg 几毫秒）。
     readonly property int preloadDist: 5
 
     function offsetAt(k) {
@@ -385,7 +461,7 @@ FocusScope {
             IconBtn {
                 icon: Lianwall.modeIcon
                 active: true
-                onClicked: Lianwall.switchMode()
+                onClicked: Lianwall.switchMode(root.screenName)
             }
 
             ColumnLayout {
@@ -394,8 +470,16 @@ FocusScope {
 
                 Text {
                     Layout.fillWidth: true
-                    text: (root.focusedItem ? (root.focusedItem.filename || "") : "—")
-                        + (root.focusedItem && root.focusedItem.is_current ? " · 已应用" : "")
+                    text: {
+                        if (!root.focusedItem)
+                            return "—"
+                        const name = String(root.focusedItem.filename || "")
+                        const w = Number(root.focusedItem.width) || 0
+                        const h = Number(root.focusedItem.height) || 0
+                        const dim = (w > 0 && h > 0) ? (" · " + w + "×" + h) : ""
+                        const cur = root.focusedItem.is_current ? " · 已应用" : ""
+                        return name + dim + cur
+                    }
                     color: ThemeColors.backgroundText
                     font.family: Size.fontSans
                     font.pixelSize: Size.fontSize.titleSmall
@@ -404,15 +488,126 @@ FocusScope {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: (HyprService.multiMonitor && root.screenName.length > 0
-                            ? ("目标 " + root.screenName + "（全局同步） · ") : "")
+                    text: (root.screenName.length > 0
+                            ? (root.screenName + " " + root.orientationLabel + " · ") : "")
                         + Lianwall.modeLabel + "模式 · " + (Lianwall.engine || "--")
-                        + " · 本页 " + root.reel.length
-                        + " · 锁定 " + Lianwall.lockedCount
+                        + (root.showAll
+                            ? (" · 全部 " + root.reel.length)
+                            : (" · 适配 " + root.reel.length + "/" + Lianwall.items.length))
+                        + (Lianwall.lockedCount > 0 ? (" · 锁定 " + Lianwall.lockedCount) : "")
                     color: ThemeColors.textMuted
                     font.family: Size.fontSans
                     font.pixelSize: Size.fontSize.labelSmall
                     elide: Text.ElideRight
+                }
+            }
+
+            // M3 朝向筛选分段滑块（适配本屏 ↔ 全部，与 SwitcherPage 同一设计语言，支持 Space）
+            Rectangle {
+                id: filterTrack
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: filterRow.implicitWidth + 6
+                implicitHeight: 30
+                radius: Size.rounding.full
+                color: ThemeColors.surfaceContainerHigh
+                border.width: 1
+                border.color: ThemeColors.outlineVariant
+
+                Rectangle {
+                    y: 2
+                    height: parent.height - 4
+                    radius: Size.rounding.full
+                    color: ThemeColors.primaryContainer
+                    x: filterRow.x + (root.showAll ? segAll.x : segFit.x)
+                    width: root.showAll ? segAll.width : segFit.width
+                    Behavior on x { Anim { type: Anim.SpatialFast } }
+                    Behavior on width { Anim { type: Anim.SpatialFast } }
+                }
+
+                Row {
+                    id: filterRow
+                    anchors.centerIn: parent
+                    spacing: 2
+
+                    Item {
+                        id: segFit
+                        width: segFitRow.implicitWidth + 14
+                        height: 24
+
+                        Row {
+                            id: segFitRow
+                            anchors.centerIn: parent
+                            spacing: 4
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.isPortraitScreen ? "crop_portrait" : "crop_landscape"
+                                font.family: Size.fontIcon
+                                font.pixelSize: Size.iconSize.sm
+                                color: !root.showAll
+                                    ? ThemeColors.primaryContainerText
+                                    : ThemeColors.textMuted
+                                Behavior on color { CAnim {} }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.orientationLabel
+                                font.family: Size.fontSans
+                                font.pixelSize: Size.fontSize.labelSmall
+                                font.bold: !root.showAll
+                                color: !root.showAll
+                                    ? ThemeColors.primaryContainerText
+                                    : ThemeColors.textMuted
+                                Behavior on color { CAnim {} }
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.setFilter(false)
+                        }
+                    }
+
+                    Item {
+                        id: segAll
+                        width: segAllRow.implicitWidth + 14
+                        height: 24
+
+                        Row {
+                            id: segAllRow
+                            anchors.centerIn: parent
+                            spacing: 4
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "apps"
+                                font.family: Size.fontIcon
+                                font.pixelSize: Size.iconSize.sm
+                                color: root.showAll
+                                    ? ThemeColors.primaryContainerText
+                                    : ThemeColors.textMuted
+                                Behavior on color { CAnim {} }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "全部"
+                                font.family: Size.fontSans
+                                font.pixelSize: Size.fontSize.labelSmall
+                                font.bold: root.showAll
+                                color: root.showAll
+                                    ? ThemeColors.primaryContainerText
+                                    : ThemeColors.textMuted
+                                Behavior on color { CAnim {} }
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.setFilter(true)
+                        }
+                    }
                 }
             }
 
@@ -441,9 +636,6 @@ FocusScope {
             onHeightChanged: root.reelH = height
 
             // 一张壁纸一个 delegate，source 一辈子不改。
-            // 以前 7 个槽按位置换绑，滑完 focusIndex++，中心那张图换到
-            // 另一个 Image 上——改 source 必闪，跟加载不加载无关。
-            // lianwall 的 jpg 已经在 ~/.cache 里，同步读出来即可。
             Repeater {
                 model: root.reel
 
@@ -466,17 +658,6 @@ FocusScope {
                         return d
                     }
 
-                    // slideShift 在滑动期间**每帧**都变，谁依赖它谁就每帧重算。
-                    // 原来所有卡都依赖，于是一次导航要按整库大小逐帧重算位置、
-                    // 缩放、透明度、z 序——155 张壁纸就是每帧一千多次绑定求值，
-                    // 而其中只有台上那五六张看得见。
-                    //
-                    // 台下的卡直接吃 baseDelta：它们 onStage 为假、opacity 为 0，
-                    // 差那不到一格的滑动量没有任何视觉意义。阈值 6 留够余量——
-                    // onStage 是 3.2、预载是 5，跨阈值那一刻卡还是全透明的。
-                    //
-                    // 注意这里减的是求值次数，不是 delegate 数量：卡一张不少，
-                    // 图也一张不卸，所以不会出现「滑回去要重新加载」。
                     readonly property real visualDelta: Math.abs(baseDelta) > 6
                         ? baseDelta
                         : baseDelta - root.slideShift
@@ -489,21 +670,11 @@ FocusScope {
                         return thumb.length ? ("file://" + thumb) : ""
                     }
 
-                    // 进过窗口就不再卸载。everLoaded 只从 false 变 true，所以
-                    // source 一辈子只改一次 "" → url，而且那一刻这张卡还在
-                    // dist 5、完全看不见——第 8 轮那次闪是 source 在**可见时**
-                    // 被改（7 个槽按位置换绑），跟同步不同步无关。
                     readonly property bool nearNow: dist <= root.preloadDist
                     property bool everLoaded: false
                     onNearNowChanged: if (nearNow) everLoaded = true
                     Component.onCompleted: if (nearNow) everLoaded = true
 
-                    // 逐张入场：焦点先亮，两侧按格数依次跟上。
-                    //
-                    // 不能直接给 scale / opacity 加 Behavior——那两个是
-                    // visualDelta 的**逐帧函数**（滑动时每帧都在变），加了
-                    // Behavior 等于给每一帧的导航都套一层阻尼。所以入场单开
-                    // 两个乘数，各自带动画，与逐帧那套相乘。
                     readonly property bool entered:
                         stagger.shown(1 + Math.min(3, Math.round(dist)))
                     property real entryOpacity: entered ? 1 : 0
@@ -536,8 +707,6 @@ FocusScope {
                             Image {
                                 id: thumbImg
                                 anchors.fill: parent
-                                // 异步解码。同步的话 13 张也要一起堵住主线程；
-                                // 异步 + 上面的逐张入场，解码正好藏在入场那 150ms 里
                                 source: slot.everLoaded ? slot.thumbUrl : ""
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
@@ -549,8 +718,8 @@ FocusScope {
                                 layer.smooth: true
                                 layer.effect: OpacityMask {
                                     maskSource: Item {
-                                        width: root.shotBase
-                                        height: root.shotBase * root.shotAspect
+                                        width: face.width
+                                        height: face.height
                                         Rectangle {
                                             anchors.fill: parent
                                             radius: face.radius
@@ -565,7 +734,7 @@ FocusScope {
                                 visible: slot.thumbUrl.length === 0
                                 text: modelData.is_video ? "\uf03d" : "\uf03e"
                                 font.family: Size.fontMono
-                                font.pixelSize: 22
+                                font.pixelSize: Size.iconSize.xxl
                                 color: ThemeColors.textMuted
                             }
 
@@ -609,7 +778,11 @@ FocusScope {
                 // 空态自己淡入：上面那层整块的淡入已经撤了
                 opacity: stagger.shown(1) ? 1 : 0
                 Behavior on opacity { Anim { type: Anim.EffectsSlow } }
-                text: Lianwall.error.length > 0 ? Lianwall.error : "暂无壁纸"
+                text: Lianwall.error.length > 0
+                    ? Lianwall.error
+                    : (!root.showAll && Lianwall.items.length > 0
+                        ? ("当前模式下暂无" + root.orientationLabel + "壁纸，按 Space 查看全部")
+                        : "暂无壁纸")
                 color: ThemeColors.textMuted
                 font.family: Size.fontSans
                 font.pixelSize: Size.fontSize.bodyLarge
