@@ -98,10 +98,12 @@ RailPage {
         // reset 那一拍关掉 Behavior：不然下次开窗会看见上次的回弹
         property bool animEnabled: true
 
-        // ---- 焦点请求 ----
-        // 搜索条盯着这个数，一变就把 activeFocus 抢回来（Loader 是 focus scope，
-        // 光声明 focus 传不出去，见 AppSearchCard 那段注释）
+        // ---- 焦点与显式滚动请求 ----
+        // 搜索条盯着 focusTick；列表滚动只响应显式键盘导航 / 重置 / 搜索（navTick），
+        // 后台刷新、异步封面补齐、鼠标删项绝不触发 navTick，因此绝不会把滚动条拉回顶部
         property int focusTick: 0
+        property int navTick: 0
+        property bool navImmediate: false
 
         // ---- 搜索 ----
         property string query: ""
@@ -113,7 +115,10 @@ RailPage {
             pasteCol = -1
             currentRow = 0
             currentCol = 0
-            setQuery("")
+            query = ""
+            Clipboard.query = ""
+            navImmediate = true
+            navTick += 1
             focusTick += 1
             Qt.callLater(() => clipState.animEnabled = true)
         }
@@ -125,6 +130,8 @@ RailPage {
             currentRow = 0
             currentCol = 0
             Clipboard.query = query
+            navImmediate = true
+            navTick += 1
         }
 
         readonly property int rowCount: Clipboard.rowCount
@@ -162,6 +169,8 @@ RailPage {
             const row = Clipboard.rowAt(currentRow)
             currentCol = (row && row.type === "images")
                 ? Math.min(currentCol, row.entries.length - 1) : 0
+            navImmediate = false
+            navTick += 1
         }
 
         // ←→ 在图片行内挪，到尽头换到上一行末 / 下一行首（文本行视为单格）
@@ -173,6 +182,8 @@ RailPage {
                 const next = currentCol + d
                 if (next >= 0 && next <= row.entries.length - 1) {
                     currentCol = next
+                    navImmediate = false
+                    navTick += 1
                     return
                 }
             }
@@ -187,6 +198,8 @@ RailPage {
             const lastCol = (landed && landed.type === "images")
                 ? landed.entries.length - 1 : 0
             currentCol = d < 0 ? lastCol : 0
+            navImmediate = false
+            navTick += 1
         }
 
         function paste() {

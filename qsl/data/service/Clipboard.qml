@@ -54,6 +54,9 @@ Singleton {
     property bool loading: false
     // 面板展开期间才监听 clipboard-list.json，让后台异步抽出的视频封面实时刷进视野
     property bool panelOpen: false
+    // 缓存上次成功应用的 JSON 文本：refresh() 与 onFileChanged 回吐相同内容时直接跳过，避免无谓重算
+    property string _lastCacheRaw: ""
+    property bool _reloadQueued: false
 
     // 内容版本。rows 是增量 ListModel，行数变化它自己会通知；但**行数不变而
     // 行内容变了**（删掉一条又来了一条、图片组从 3 张变 2 张）它推不出去，
@@ -120,7 +123,12 @@ Singleton {
     function applyCacheText(raw) {
         try {
             const t = (raw || "").trim()
+            if (t.length > 0 && t === _lastCacheRaw
+                    && entries.length > 0
+                    && Object.keys(_pendingRemove).length === 0)
+                return
             applyParsed(t.length > 0 ? JSON.parse(t) : [])
+            _lastCacheRaw = t
         } catch (e) {
             // 解析失败保留上一批好数据。清空的话，面板会从「有历史」变成
             // 「一条都没有」——那是在把一次读取故障演成一条业务事实
@@ -170,6 +178,20 @@ Singleton {
         buildRows()
     }
 
+    function _rowSig(type, list) {
+        let s = type
+        for (let k = 0; k < list.length; k++) {
+            const e = list[k]
+            s += "|" + e.id + ":" + (e.thumb || "") + ":" + (e.preview || "")
+                + ":" + (e.duration || 0) + ":" + (e.size_bytes || 0)
+        }
+        return s
+    }
+
+    function _rowSame(a, b) {
+        return !!(a && b && a.sig === b.sig)
+    }
+
     // 条目 → 行：文本/文件包一条一行，连续的图片与视频封面按 columns 切块
     function buildRows() {
         const items = filtered || []
@@ -182,11 +204,15 @@ Singleton {
                     group.push(items[i])
                     i++
                 }
-                for (let j = 0; j < group.length; j += columns)
-                    out.push({ type: "images",
-                               entries: group.slice(j, j + columns) })
+                for (let j = 0; j < group.length; j += columns) {
+                    const chunk = group.slice(j, j + columns)
+                    out.push({ type: "images", entries: chunk,
+                               sig: _rowSig("images", chunk) })
+                }
             } else {
-                out.push({ type: "text", entries: [items[i]] })
+                const single = [items[i]]
+                out.push({ type: "text", entries: single,
+                           sig: _rowSig("text", single) })
                 i++
             }
         }
@@ -194,9 +220,9 @@ Singleton {
         bulkChange = RowSync.delta(_rowsModel, out, "row", rowKey).added
             > incrementalBudget
         if (bulkChange)
-            RowSync.overwrite(_rowsModel, out, "row")
+            RowSync.overwrite(_rowsModel, out, "row", _rowSame)
         else
-            RowSync.sync(_rowsModel, out, "row", rowKey)
+            RowSync.sync(_rowsModel, out, "row", rowKey, _rowSame)
         _rev++
     }
 
@@ -238,6 +264,7 @@ Singleton {
         const me = String(id || "")
         if (!me || _pendingRemove[me])
             return
+        _lastCacheRaw = ""
         _pendingRemove[me] = true
         _removeQueue = _removeQueue.concat([me])
         _kickRemove()
@@ -257,6 +284,7 @@ Singleton {
     }
 
     function clear() {
+        _lastCacheRaw = ""
         Quickshell.execDetached([root.ctlPath, "clear"])
         applyParsed([])
     }
@@ -264,6 +292,8 @@ Singleton {
     // 关窗后清内存，减轻 Image/delegate；JSON 仍在磁盘供下次 hydrate。
     // 行模型也清掉：那些缩略图 Image 挂在行的 delegate 上
     function release() {
+        _lastCacheRaw = ""
+        _reloadQueued = false
         entries = []
         filtered = []
         query = ""
@@ -278,7 +308,11 @@ Singleton {
         watchChanges: root.panelOpen
         onLoaded: root.applyCacheText(text())
         onFileChanged: {
-            if (root.panelOpen && !root.loading)
+            if (!root.panelOpen)
+                return
+            if (root.loading)
+                root._reloadQueued = true
+            else
                 reload()
         }
         onLoadFailed: {
@@ -296,7 +330,13 @@ Singleton {
                 root.applyCacheText(this.text)
             }
         }
-        onExited: root.loading = false
+        onExited: {
+            root.loading = false
+            if (root._reloadQueued && root.panelOpen) {
+                root._reloadQueued = false
+                listCache.reload()
+            }
+        }
     }
 
     Process {

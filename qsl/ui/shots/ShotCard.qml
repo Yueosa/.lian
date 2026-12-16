@@ -4,6 +4,7 @@
 
 import Qt5Compat.GraphicalEffects
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import qs.Components
 import qs.data.service
@@ -23,13 +24,16 @@ FocusScope {
     Connections {
         target: root.sharedState
         function onFocusTickChanged() { Qt.callLater(root.forceActiveFocus) }
-        function onSelectedIndexChanged() {
+        function onNavTickChanged() {
             if (!root.sharedState)
                 return
+            if (root.sharedState.navImmediate) {
+                gridView.snapToTop()
+                return
+            }
             const idx = root.sharedState.selectedIndex
-            if (idx >= 0 && idx < gridView.count)
-                gridView.positionViewAtIndex(idx, GridView.Contain)
-            if (Shots.hasMore && !Shots.loading && idx >= gridView.count - 6)
+            gridView.ensureIndexVisible(idx)
+            if (Shots.hasMore && !Shots.loading && idx >= gridView.count - 8)
                 Shots.loadMore()
         }
     }
@@ -88,19 +92,19 @@ FocusScope {
             return
         const cols = Math.max(1, gridView.cols)
         if (e.key === Qt.Key_Left) {
-            sharedState.select(sharedState.selectedIndex - 1)
+            sharedState.select(sharedState.selectedIndex - 1, true)
             e.accepted = true
         } else if (e.key === Qt.Key_Right) {
-            sharedState.select(sharedState.selectedIndex + 1)
+            sharedState.select(sharedState.selectedIndex + 1, true)
             e.accepted = true
         } else if (e.key === Qt.Key_Up) {
-            sharedState.select(sharedState.selectedIndex - cols)
+            sharedState.select(sharedState.selectedIndex - cols, true)
             e.accepted = true
         } else if (e.key === Qt.Key_Down) {
-            sharedState.select(sharedState.selectedIndex + cols)
+            sharedState.select(sharedState.selectedIndex + cols, true)
             e.accepted = true
         } else if (e.key === Qt.Key_Home) {
-            sharedState.select(0)
+            sharedState.select(0, true)
             e.accepted = true
         } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
             sharedState.copyCurrent()
@@ -321,6 +325,24 @@ FocusScope {
                 color: ThemeColors.surfaceContainerLow
                 clip: true
 
+                // 网格所有缩略图格共享同一份圆角遮罩纹理（仅 1 张 FBO，消除每格独立 mask 纹理开销）
+                Rectangle {
+                    id: thumbMaskRect
+                    width: Math.max(1, gridView.cellWidth - 16)
+                    height: Math.max(1, gridView.cellHeight - 37)
+                    radius: Size.rounding.sm
+                    color: "#000000"
+                    visible: false
+                }
+                ShaderEffectSource {
+                    id: thumbMaskSource
+                    width: thumbMaskRect.width
+                    height: thumbMaskRect.height
+                    sourceItem: thumbMaskRect
+                    smooth: true
+                    visible: false
+                }
+
                 GridView {
                     id: gridView
                     anchors.fill: parent
@@ -328,28 +350,151 @@ FocusScope {
                     readonly property int cols: Math.max(2, Math.floor(width / 150))
                     cellWidth: Math.floor(width / cols)
                     cellHeight: 126
-                    cacheBuffer: 260
+                    // 预热上下 ~9 行 + 复用 delegate，高速滚动零同步建组件卡顿
+                    cacheBuffer: 1100
+                    reuseItems: true
                     clip: true
-                    model: Shots.items
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickDeceleration: 2400
+                    maximumFlickVelocity: 3600
+                    pixelAligned: true
+                    highlightRangeMode: GridView.NoHighlightRange
+                    highlightFollowsCurrentItem: false
+                    model: Shots.rows
 
-                    onContentYChanged: {
+                    property real scrollTargetY: 0
+
+                    function scrollMinY() {
+                        return gridView.originY
+                    }
+
+                    function scrollMaxY() {
+                        return Math.max(gridView.originY,
+                            gridView.originY + gridView.contentHeight - gridView.height)
+                    }
+
+                    function clampScrollY(y) {
+                        return Math.max(scrollMinY(), Math.min(scrollMaxY(), y))
+                    }
+
+                    function snapToTop() {
+                        gridScrollAnim.stop()
+                        gridView.contentY = scrollMinY()
+                        scrollTargetY = gridView.contentY
+                    }
+
+                    function animateScrollTo(targetY, dur) {
+                        const clamped = clampScrollY(targetY)
+                        scrollTargetY = clamped
+                        if (Math.abs(gridView.contentY - clamped) < 0.5) {
+                            gridScrollAnim.stop()
+                            gridView.contentY = clamped
+                            return
+                        }
+                        gridScrollAnim.stop()
+                        gridScrollAnim.duration = dur !== undefined ? dur : 240
+                        gridScrollAnim.from = gridView.contentY
+                        gridScrollAnim.to = clamped
+                        gridScrollAnim.start()
+                    }
+
+                    function ensureIndexVisible(idx) {
+                        if (idx < 0 || idx >= gridView.count || gridView.height <= 0)
+                            return
+                        const row = Math.floor(idx / Math.max(1, gridView.cols))
+                        const topY = gridView.originY + row * gridView.cellHeight
+                        const bottomY = topY + gridView.cellHeight
+                        const margin = 24
+                        const curTop = gridScrollAnim.running ? scrollTargetY : gridView.contentY
+                        const curBottom = curTop + gridView.height
+                        if (topY < curTop + margin)
+                            animateScrollTo(topY - margin, 180)
+                        else if (bottomY > curBottom - margin)
+                            animateScrollTo(bottomY + margin - gridView.height, 180)
+                    }
+
+                    function maybePrefetch(yPos) {
                         if (Shots.hasMore && !Shots.loading
-                                && contentHeight > 0
-                                && contentY + height >= contentHeight - 240) {
+                                && gridView.contentHeight > 0
+                                && yPos + gridView.height >= gridView.originY + gridView.contentHeight - 520) {
                             Shots.loadMore()
                         }
+                    }
+
+                    NumberAnimation {
+                        id: gridScrollAnim
+                        target: gridView
+                        property: "contentY"
+                        duration: 240
+                        easing.type: Easing.OutQuart
+                    }
+
+                    onDraggingChanged: if (dragging) gridScrollAnim.stop()
+                    onFlickingChanged: if (flicking) gridScrollAnim.stop()
+                    onContentYChanged: maybePrefetch(contentY)
+
+                    // 高刷丝滑滚轮：触控板 pixelDelta 1:1 跟手；离散鼠标滚轮走 OutQuart 缓动累加，
+                    // 反向立刻切向，并在接近底部前提前预取下一页（原地追加绝不跳顶）
+                    WheelHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        onWheel: (event) => {
+                            if (gridView.contentHeight <= gridView.height) {
+                                event.accepted = false
+                                return
+                            }
+                            if (event.pixelDelta && event.pixelDelta.y !== 0) {
+                                gridScrollAnim.stop()
+                                gridView.contentY = gridView.clampScrollY(
+                                    gridView.contentY - event.pixelDelta.y)
+                                gridView.scrollTargetY = gridView.contentY
+                                gridView.maybePrefetch(gridView.contentY)
+                                event.accepted = true
+                                return
+                            }
+                            const dy = event.angleDelta.y
+                            if (dy === 0)
+                                return
+                            const delta = -(dy / 120) * 140
+                            const remaining = gridView.scrollTargetY - gridView.contentY
+                            const reversed = gridScrollAnim.running && (remaining * delta < 0)
+                            const base = (gridScrollAnim.running && !reversed)
+                                ? gridView.scrollTargetY : gridView.contentY
+                            const nextY = gridView.clampScrollY(base + delta)
+                            gridView.animateScrollTo(nextY, 240)
+                            gridView.maybePrefetch(nextY)
+                            event.accepted = true
+                        }
+                    }
+
+                    ScrollBar.vertical: ScrollBar {
+                        id: gridVScroll
+                        policy: gridView.contentHeight > gridView.height
+                            ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                        width: 5
+                        contentItem: Rectangle {
+                            implicitWidth: 4
+                            radius: Size.rounding.full
+                            color: ThemeColors.withAlpha(ThemeColors.textMuted,
+                                gridVScroll.pressed ? 0.72 : 0.42)
+                            opacity: (gridVScroll.active || gridScrollAnim.running) ? 1 : 0
+                            Behavior on opacity {
+                                Anim { type: Anim.EffectsFast }
+                            }
+                        }
+                        background: Item {}
                     }
 
                     delegate: Item {
                         id: cell
                         required property int index
-                        required property var modelData
+                        required property var shot
+                        readonly property var itemData: shot
                         width: gridView.cellWidth
                         height: gridView.cellHeight
 
                         readonly property bool selected:
                             root.sharedState && root.sharedState.selectedIndex === index
-                        readonly property string badgeText: root.kindBadge(modelData)
+                        readonly property string badgeText: root.kindBadge(itemData)
 
                         Rectangle {
                             id: cellCard
@@ -364,7 +509,7 @@ FocusScope {
                                 ? ThemeColors.primary
                                 : ThemeColors.outlineVariant
 
-                            // 独立缩略图槽：clip + OpacityMask 真正圆角裁切，绝不溢出到 metaBar 或卡外
+                            // 独立缩略图槽：clip + 全局共享 OpacityMask 真正圆角裁切，绝不溢出到 metaBar 或卡外
                             Item {
                                 id: thumbBox
                                 anchors.top: parent.top
@@ -387,25 +532,19 @@ FocusScope {
                                     id: cellThumb
                                     anchors.fill: parent
                                     clip: true
-                                    source: modelData && modelData.thumb
-                                        ? ("file://" + modelData.thumb) : ""
+                                    source: cell.itemData && cell.itemData.thumb
+                                        ? ("file://" + cell.itemData.thumb) : ""
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true
                                     smooth: true
-                                    cache: false
+                                    mipmap: true
+                                    cache: true
                                     sourceSize: Qt.size(260, 180)
+                                    visible: status === Image.Ready
                                     layer.enabled: status === Image.Ready && width > 0 && height > 0
                                     layer.smooth: true
                                     layer.effect: OpacityMask {
-                                        maskSource: Item {
-                                            width: thumbBox.width
-                                            height: thumbBox.height
-                                            Rectangle {
-                                                anchors.fill: parent
-                                                radius: Size.rounding.sm
-                                                color: "#000000"
-                                            }
-                                        }
+                                        maskSource: thumbMaskSource
                                     }
                                 }
 
@@ -418,7 +557,7 @@ FocusScope {
                                     width: bTxt.implicitWidth + 10
                                     height: 18
                                     radius: Size.rounding.full
-                                    color: Number(modelData.output_count) > 1
+                                    color: (cell.itemData && Number(cell.itemData.output_count) > 1)
                                         ? ThemeColors.primary
                                         : Qt.rgba(0, 0, 0, 0.58)
 
@@ -426,7 +565,7 @@ FocusScope {
                                         id: bTxt
                                         anchors.centerIn: parent
                                         text: cell.badgeText
-                                        color: Number(modelData.output_count) > 1
+                                        color: (cell.itemData && Number(cell.itemData.output_count) > 1)
                                             ? ThemeColors.primaryText
                                             : "#ffffff"
                                         font.family: Size.fontSans
@@ -453,7 +592,7 @@ FocusScope {
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: root.formatTime(modelData.created_at)
+                                        text: root.formatTime(cell.itemData ? cell.itemData.created_at : 0)
                                         color: selected
                                             ? ThemeColors.primaryContainerText
                                             : ThemeColors.backgroundText
@@ -462,8 +601,8 @@ FocusScope {
                                         elide: Text.ElideRight
                                     }
                                     Text {
-                                        text: (Number(modelData.width) > 0 && Number(modelData.height) > 0)
-                                            ? (modelData.width + "×" + modelData.height) : ""
+                                        text: (cell.itemData && Number(cell.itemData.width) > 0 && Number(cell.itemData.height) > 0)
+                                            ? (cell.itemData.width + "×" + cell.itemData.height) : ""
                                         color: ThemeColors.textMuted
                                         font.family: Size.fontMono
                                         font.pixelSize: Size.fontSize.labelSmall
@@ -476,12 +615,12 @@ FocusScope {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     if (root.sharedState)
-                                        root.sharedState.select(cell.index)
+                                        root.sharedState.select(cell.index, false)
                                     root.forceActiveFocus()
                                 }
                                 onDoubleClicked: {
                                     if (root.sharedState) {
-                                        root.sharedState.select(cell.index)
+                                        root.sharedState.select(cell.index, false)
                                         root.sharedState.copyCurrent()
                                     }
                                     root.forceActiveFocus()
@@ -506,7 +645,7 @@ FocusScope {
 
                 Text {
                     anchors.centerIn: parent
-                    visible: (Shots.items || []).length === 0 && !Shots.loading
+                    visible: Shots.count === 0 && !Shots.loading
                     text: "暂无匹配的截图记录"
                     color: ThemeColors.textMuted
                     font.family: Size.fontSans
@@ -606,7 +745,7 @@ FocusScope {
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                         smooth: true
-                                        cache: false
+                                        cache: true
                                         sourceSize: Qt.size(220, 220)
                                         layer.enabled: status === Image.Ready && width > 0 && height > 0
                                         layer.smooth: true
@@ -693,7 +832,7 @@ FocusScope {
                                 fillMode: Image.PreserveAspectFit
                                 asynchronous: true
                                 smooth: true
-                                cache: false
+                                cache: true
                                 sourceSize: Qt.size(480, 340)
                                 layer.enabled: status === Image.Ready && paintedWidth > 0 && paintedHeight > 0
                                 layer.smooth: true

@@ -12,6 +12,7 @@
 
 import Qt5Compat.GraphicalEffects
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import qs.Components
 import qs.data.service
@@ -63,6 +64,24 @@ Item {
         onClicked: input.forceActiveFocus()
     }
 
+    // 整张面板共享一份圆角遮罩离屏纹理（避免每格各自创建一份 mask FBO，滚起来零卡顿）
+    Rectangle {
+        id: cellMaskRect
+        width: root.sharedState ? root.sharedState.imageCellW : 156
+        height: root.sharedState ? root.sharedState.imageCellH : 112
+        radius: Size.rounding.md
+        color: "#000000"
+        visible: false
+    }
+    ShaderEffectSource {
+        id: cellMaskSource
+        width: cellMaskRect.width
+        height: cellMaskRect.height
+        sourceItem: cellMaskRect
+        smooth: true
+        visible: false
+    }
+
     // ============================================================
     // 列表
     // ============================================================
@@ -83,22 +102,153 @@ Item {
         // 走掉的行淡出，下面那三条过渡才有东西可播
         model: Clipboard.rows
         reuseItems: true
+        // 预热上下各 ~10 行 delegate，快速滚动不在视口边缘同步建组件
+        cacheBuffer: 1200
         spacing: root.sharedState ? root.sharedState.rowSpacing : 8
         boundsBehavior: Flickable.StopAtBounds
+        flickDeceleration: 2400
+        maximumFlickVelocity: 3600
+        pixelAligned: true
 
-        // 选择的真身在 sharedState（键落在搜索条上），视图只显示、不回写。
-        // 回写会和绑定抢 currentIndex，症状是「按住方向键走不到头」
-        // （教训见 plan-notes.md 第 7 轮 / StrictlyEnforceRange）
+        // 禁用 ListView.ApplyRange：原来用 ApplyRange 时，用户滚轮滚到下面后
+        // currentIndex 仍停在 0，一旦后台刷新/封面补齐/删项触发模型更新，ListView
+        // 会强制把 contentY 拉回顶部对齐 currentIndex=0。改为 NoHighlightRange，
+        // 只在显式键盘导航 / 搜索 / 开窗（navTick）时平滑滚动到选中行
         currentIndex: root.sharedState ? root.sharedState.currentRow : 0
-        highlight: Item {}
-        highlightFollowsCurrentItem: true
-        highlightMoveDuration: Size.anim.durFast
-        // 上下各留一行做上下文（行高不齐，按文本行的高度当那"一行"）。
-        // 夹的是高亮整块：上沿 ≥ begin、下沿 ≤ end
-        highlightRangeMode: ListView.ApplyRange
-        preferredHighlightBegin: root.sharedState ? root.sharedState.textRowH : 46
-        preferredHighlightEnd: height
-            - (root.sharedState ? root.sharedState.textRowH : 46)
+        highlightFollowsCurrentItem: false
+        highlightRangeMode: ListView.NoHighlightRange
+
+        property real scrollTargetY: 0
+
+        function scrollMinY() {
+            return rowList.originY
+        }
+
+        function scrollMaxY() {
+            return Math.max(rowList.originY,
+                rowList.originY + rowList.contentHeight - rowList.height)
+        }
+
+        function clampScrollY(y) {
+            return Math.max(scrollMinY(), Math.min(scrollMaxY(), y))
+        }
+
+        function animateScrollTo(targetY, dur) {
+            const clamped = clampScrollY(targetY)
+            scrollTargetY = clamped
+            if (Math.abs(rowList.contentY - clamped) < 0.5) {
+                scrollAnim.stop()
+                rowList.contentY = clamped
+                return
+            }
+            scrollAnim.stop()
+            scrollAnim.duration = dur !== undefined ? dur : 240
+            scrollAnim.from = rowList.contentY
+            scrollAnim.to = clamped
+            scrollAnim.start()
+        }
+
+        function ensureCurrentVisible(immediate) {
+            if (!root.sharedState)
+                return
+            if (immediate) {
+                scrollAnim.stop()
+                rowList.contentY = scrollMinY()
+                scrollTargetY = rowList.contentY
+                return
+            }
+            const idx = root.sharedState.currentRow
+            const count = Clipboard.rowCount
+            if (idx < 0 || idx >= count || rowList.height <= 0)
+                return
+            const textH = root.sharedState.textRowH
+            const imgH = root.sharedState.imageCellH
+            const sp = root.sharedState.rowSpacing
+            let topY = rowList.originY
+            let itemH = textH
+            for (let i = 0; i <= idx; i++) {
+                const r = Clipboard.rowAt(i)
+                const h = (r && r.type === "images") ? imgH : textH
+                if (i < idx)
+                    topY += h + sp
+                else
+                    itemH = h
+            }
+            const bottomY = topY + itemH
+            const margin = textH
+            const curTop = scrollAnim.running ? scrollTargetY : rowList.contentY
+            const curBottom = curTop + rowList.height
+            if (topY < curTop + margin)
+                animateScrollTo(topY - margin, 180)
+            else if (bottomY > curBottom - margin)
+                animateScrollTo(bottomY + margin - rowList.height, 180)
+        }
+
+        NumberAnimation {
+            id: scrollAnim
+            target: rowList
+            property: "contentY"
+            duration: 240
+            easing.type: Easing.OutQuart
+        }
+
+        onDraggingChanged: if (dragging) scrollAnim.stop()
+        onFlickingChanged: if (flicking) scrollAnim.stop()
+
+        Connections {
+            target: root.sharedState
+            function onNavTickChanged() {
+                rowList.ensureCurrentVisible(root.sharedState.navImmediate)
+            }
+        }
+
+        // 高刷丝滑滚轮：触控板 pixelDelta 1:1 跟手；离散鼠标滚轮走 OutQuart 缓动累加，
+        // 反向滚动立刻切向不拖泥带水
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (event) => {
+                if (rowList.contentHeight <= rowList.height) {
+                    event.accepted = false
+                    return
+                }
+                if (event.pixelDelta && event.pixelDelta.y !== 0) {
+                    scrollAnim.stop()
+                    rowList.contentY = rowList.clampScrollY(
+                        rowList.contentY - event.pixelDelta.y)
+                    rowList.scrollTargetY = rowList.contentY
+                    event.accepted = true
+                    return
+                }
+                const dy = event.angleDelta.y
+                if (dy === 0)
+                    return
+                const delta = -(dy / 120) * 112
+                const remaining = rowList.scrollTargetY - rowList.contentY
+                const reversed = scrollAnim.running && (remaining * delta < 0)
+                const base = (scrollAnim.running && !reversed)
+                    ? rowList.scrollTargetY : rowList.contentY
+                rowList.animateScrollTo(base + delta, 240)
+                event.accepted = true
+            }
+        }
+
+        ScrollBar.vertical: ScrollBar {
+            id: vScroll
+            policy: rowList.contentHeight > rowList.height
+                ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+            width: 5
+            contentItem: Rectangle {
+                implicitWidth: 4
+                radius: Size.rounding.full
+                color: ThemeColors.withAlpha(ThemeColors.textMuted,
+                    vScroll.pressed ? 0.72 : 0.42)
+                opacity: (vScroll.active || scrollAnim.running) ? 1 : 0
+                Behavior on opacity {
+                    Anim { type: Anim.EffectsFast }
+                }
+            }
+            background: Item {}
+        }
 
         // **只留 displaced，不要 add / remove。**
         //
@@ -302,49 +452,73 @@ Item {
                                     Anim { type: Anim.Exit }
                                 }
 
-                                // 圆角裁图：只在图真的到位时开图层，省一次离屏合成
-                                layer.enabled: thumb.status === Image.Ready
-                                layer.smooth: true
-                                layer.effect: OpacityMask {
-                                    maskSource: Item {
-                                        width: cell.width
-                                        height: cell.height
-                                        Rectangle {
+                                // 圆角裁图仅包静态媒体与底栏，复用全局单张 cellMaskSource，
+                                // 悬停叉与选中描边放在外层，hover/键盘切换零 FBO 重绘
+                                Item {
+                                    anchors.fill: parent
+                                    readonly property bool hasFooter:
+                                        cell.entry.kind === "video_file"
+                                        || cell.entry.kind === "image_file"
+                                    layer.enabled: thumb.status === Image.Ready || hasFooter
+                                    layer.smooth: true
+                                    layer.effect: OpacityMask {
+                                        maskSource: cellMaskSource
+                                    }
+
+                                    Image {
+                                        id: thumb
+                                        anchors.fill: parent
+                                        anchors.margins: 4
+                                        // 原比例完整可见；cell 底色做 letterbox
+                                        fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
+                                        smooth: true
+                                        mipmap: true
+                                        // 缓存开着：同一批 delegate 会被反复换绑（搜索、
+                                        // reuseItems），关掉就是每次重解码一遍
+                                        cache: true
+                                        source: cell.entry.thumb
+                                            ? ("file://" + cell.entry.thumb) : ""
+                                        // 2× 解码，避免 HiDPI/缩放发糊（磁盘 thumb 长边 ≤384）
+                                        sourceSize.width: (rowItem.s ? rowItem.s.imageCellW : 156) * 2
+                                        sourceSize.height: (rowItem.s ? rowItem.s.imageCellH : 112) * 2
+                                        visible: status === Image.Ready
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: !cell.entry.thumb
+                                            || thumb.status !== Image.Ready
+                                        text: cell.entry.kind === "video_file" ? "\uf03d" : "\uf03e"
+                                        font.family: Size.fontMono
+                                        font.pixelSize: Size.iconSize.xl
+                                        color: ThemeColors.textMuted
+                                    }
+
+                                    // 视频/图片文件底部文件名与体积条
+                                    Rectangle {
+                                        visible: parent.hasFooter
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        height: 22
+                                        color: Qt.rgba(0, 0, 0, 0.58)
+
+                                        Text {
                                             anchors.fill: parent
-                                            radius: cell.radius
-                                            color: "#000000"
+                                            anchors.leftMargin: 6
+                                            anchors.rightMargin: 6
+                                            verticalAlignment: Text.AlignVCenter
+                                            elide: Text.ElideRight
+                                            textFormat: Text.PlainText
+                                            text: (cell.entry.preview || "")
+                                                + (Number(cell.entry.size_bytes) > 0
+                                                    ? (" · " + root.formatSize(cell.entry.size_bytes)) : "")
+                                            color: "#ffffff"
+                                            font.family: Size.fontSans
+                                            font.pixelSize: Size.fontSize.labelSmall
                                         }
                                     }
-                                }
-
-                                Image {
-                                    id: thumb
-                                    anchors.fill: parent
-                                    anchors.margins: 4
-                                    // 原比例完整可见；cell 底色做 letterbox
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true
-                                    smooth: true
-                                    mipmap: true
-                                    // 缓存开着：同一批 delegate 会被反复换绑（搜索、
-                                    // reuseItems），关掉就是每次重解码一遍
-                                    cache: true
-                                    source: cell.entry.thumb
-                                        ? ("file://" + cell.entry.thumb) : ""
-                                    // 2× 解码，避免 HiDPI/缩放发糊（磁盘 thumb 长边 ≤384）
-                                    sourceSize.width: (rowItem.s ? rowItem.s.imageCellW : 156) * 2
-                                    sourceSize.height: (rowItem.s ? rowItem.s.imageCellH : 112) * 2
-                                    visible: status === Image.Ready
-                                }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    visible: !cell.entry.thumb
-                                        || thumb.status !== Image.Ready
-                                    text: cell.entry.kind === "video_file" ? "\uf03d" : "\uf03e"
-                                    font.family: Size.fontMono
-                                    font.pixelSize: Size.iconSize.xl
-                                    color: ThemeColors.textMuted
                                 }
 
                                 // 视频/文件/零副本截图角标
@@ -388,32 +562,6 @@ Item {
                                             font.pixelSize: Size.fontSize.labelSmall
                                             font.bold: parent.parent.isVideo
                                         }
-                                    }
-                                }
-
-                                // 视频/图片文件底部文件名与体积条
-                                Rectangle {
-                                    visible: cell.entry.kind === "video_file"
-                                        || cell.entry.kind === "image_file"
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
-                                    height: 22
-                                    color: Qt.rgba(0, 0, 0, 0.58)
-
-                                    Text {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 6
-                                        anchors.rightMargin: 6
-                                        verticalAlignment: Text.AlignVCenter
-                                        elide: Text.ElideRight
-                                        textFormat: Text.PlainText
-                                        text: (cell.entry.preview || "")
-                                            + (Number(cell.entry.size_bytes) > 0
-                                                ? (" · " + root.formatSize(cell.entry.size_bytes)) : "")
-                                        color: "#ffffff"
-                                        font.family: Size.fontSans
-                                        font.pixelSize: Size.fontSize.labelSmall
                                     }
                                 }
 

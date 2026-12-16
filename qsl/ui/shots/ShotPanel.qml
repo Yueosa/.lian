@@ -31,7 +31,7 @@ RailPage {
         if (open) {
             releaseDelay.stop()
             shotState.reset()
-            Shots.refresh()
+            Shots.refresh(false)
         } else {
             releaseDelay.restart()
         }
@@ -62,16 +62,19 @@ RailPage {
         readonly property int panelHeight: 532
         property int selectedIndex: 0
         property int focusTick: 0
+        property int navTick: 0
+        property bool navImmediate: false
         property string stitchBg: "transparent"   // transparent | cream | dark
         property var checkedOutputs: ({})         // { outputName: true/false }
         property string _checkedForId: ""
         property bool deleteArmed: false
 
         readonly property var selectedItem: {
-            const list = Shots.items || []
-            if (selectedIndex < 0 || selectedIndex >= list.length)
+            // 依赖 Shots.revision，模型原地删改后右侧详情联动刷新
+            const _r = Shots.revision
+            if (_r < 0)
                 return null
-            return list[selectedIndex]
+            return Shots.itemAt(selectedIndex)
         }
 
         function reset() {
@@ -79,11 +82,13 @@ RailPage {
             deleteArmed = false
             _checkedForId = ""
             checkedOutputs = ({})
+            navImmediate = true
+            navTick += 1
             focusTick += 1
         }
 
         function clampSelection() {
-            const n = (Shots.items || []).length
+            const n = Shots.count
             if (n <= 0) {
                 selectedIndex = 0
                 deleteArmed = false
@@ -96,13 +101,18 @@ RailPage {
             syncCheckedForCurrent()
         }
 
-        function select(idx) {
-            const n = (Shots.items || []).length
+        // fromKeyboard=true 时触发平滑滚动定位；鼠标点选不擅自拽动滚动条
+        function select(idx, fromKeyboard) {
+            const n = Shots.count
             if (n <= 0)
                 return
             selectedIndex = Math.max(0, Math.min(n - 1, idx))
             deleteArmed = false
             syncCheckedForCurrent()
+            if (fromKeyboard) {
+                navImmediate = false
+                navTick += 1
+            }
         }
 
         function syncCheckedForCurrent() {
@@ -181,7 +191,12 @@ RailPage {
 
     Connections {
         target: Shots
-        function onItemsChanged() { shotState.clampSelection() }
+        function onRevisionChanged() { shotState.clampSelection() }
+        function onResetScrollTickChanged() {
+            shotState.selectedIndex = 0
+            shotState.navImmediate = true
+            shotState.navTick += 1
+        }
     }
 
     Component {

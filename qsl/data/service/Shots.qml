@@ -10,6 +10,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../service/rowsync.js" as RowSync
 
 Singleton {
     id: root
@@ -17,7 +18,15 @@ Singleton {
     readonly property string ctlPath:
         Quickshell.shellDir + "/backend/shots/build/shotctl"
 
-    property var items: []
+    // 增量 ListModel（角色 shot）：翻页追加 / 删除 / 刷新全部原地更新，
+    // 绝不替换整个 GridView.model 导致滚动条强制弹回顶部
+    readonly property var rows: _itemsModel
+    readonly property int count: _itemsModel.count
+    readonly property int revision: _rev
+    property int _rev: 0
+    // 仅筛选条件变更或显式重开时自增，通知视图复位到顶部；loadMore / remove / stitch 绝不动它
+    property int resetScrollTick: 0
+
     property var months: []
     property int total: 0
     property int bundleCount: 0
@@ -31,18 +40,42 @@ Singleton {
     property string monthFilter: "all"    // all | YYYY-MM
     property string query: ""
 
-    readonly property int pageSize: 30
+    // 36 同时被 2/3/4 列整除，翻页底部不会出现半行缺口，未缓存旧图首刷也轻快
+    readonly property int pageSize: 36
     property int _nextOffset: 0
     property bool _appendMode: false
+    property var _seenIds: ({})
     property int _reqSeq: 0
+
+    ListModel {
+        id: _itemsModel
+        dynamicRoles: true
+    }
 
     signal stitched(string path, int width, int height)
 
-    function _buildListArgs(offset, noSync) {
+    function itemAt(i) {
+        return (i >= 0 && i < _itemsModel.count) ? _itemsModel.get(i).shot : null
+    }
+
+    function _shotKey(s) {
+        return s ? String(s.id || "") : ""
+    }
+
+    function _shotSame(a, b) {
+        return !!(a && b
+            && a.id === b.id
+            && a.thumb === b.thumb
+            && a.output_count === b.output_count
+            && a.width === b.width
+            && a.height === b.height)
+    }
+
+    function _buildListArgs(offset, limit, noSync) {
         const args = [
             root.ctlPath, "list",
             "--offset", String(offset),
-            "--limit", String(root.pageSize),
+            "--limit", String(limit),
             "--kind", root.kindFilter
         ]
         if (root.monthFilter.length > 0 && root.monthFilter !== "all") {
@@ -58,14 +91,19 @@ Singleton {
         return args
     }
 
-    function refresh() {
+    // preservePages=true 时保留已加载页数（如拼图完成补新图），不把用户拉回前 36 条
+    function refresh(preservePages) {
         _reqSeq += 1
         _appendMode = false
-        _nextOffset = 0
+        const keepLimit = preservePages
+            ? Math.max(root.pageSize, _itemsModel.count + 1)
+            : root.pageSize
+        if (!preservePages)
+            _nextOffset = 0
         loading = true
         error = ""
         listProc.running = false
-        listProc.command = _buildListArgs(0, false)
+        listProc.command = _buildListArgs(0, keepLimit, false)
         listProc.running = true
     }
 
@@ -76,7 +114,7 @@ Singleton {
         _appendMode = true
         loading = true
         listProc.running = false
-        listProc.command = _buildListArgs(_nextOffset, true)
+        listProc.command = _buildListArgs(_nextOffset, root.pageSize, true)
         listProc.running = true
     }
 
@@ -85,7 +123,8 @@ Singleton {
         if (kindFilter === next)
             return
         kindFilter = next
-        refresh()
+        resetScrollTick += 1
+        refresh(false)
     }
 
     function setMonth(m) {
@@ -93,7 +132,8 @@ Singleton {
         if (monthFilter === next)
             return
         monthFilter = next
-        refresh()
+        resetScrollTick += 1
+        refresh(false)
     }
 
     function setQuery(q) {
@@ -143,8 +183,19 @@ Singleton {
         const sid = String(id || "")
         if (!sid.length)
             return
-        items = items.filter(it => it && it.id !== sid)
+        for (let i = 0; i < _itemsModel.count; i++) {
+            const it = _itemsModel.get(i).shot
+            if (it && it.id === sid) {
+                if (Number(it.output_count) > 1)
+                    bundleCount = Math.max(0, bundleCount - 1)
+                _itemsModel.remove(i, 1)
+                break
+            }
+        }
+        delete _seenIds[sid]
         total = Math.max(0, total - 1)
+        _nextOffset = _itemsModel.count
+        _rev += 1
         deleteProc.running = false
         deleteProc.command = [root.ctlPath, "delete", sid]
         deleteProc.running = true
@@ -168,12 +219,14 @@ Singleton {
 
     function release() {
         queryDebounce.stop()
-        items = []
+        _itemsModel.clear()
+        _seenIds = ({})
         loading = false
         error = ""
         statusHint = ""
         _nextOffset = 0
         _appendMode = false
+        _rev += 1
     }
 
     function _applyList(raw) {
@@ -185,19 +238,29 @@ Singleton {
             hasMore = !!d.has_more
             const batch = Array.isArray(d.items) ? d.items : []
             if (_appendMode) {
-                const seen = {}
-                const merged = items.slice()
-                for (let i = 0; i < merged.length; i++)
-                    seen[merged[i].id] = true
+                // 增量 append：已存在的格纹丝不动，GridView.contentY 绝不抖动或回顶
                 for (let i = 0; i < batch.length; i++) {
-                    if (batch[i] && !seen[batch[i].id])
-                        merged.push(batch[i])
+                    const item = batch[i]
+                    if (item && item.id && !_seenIds[item.id]) {
+                        _seenIds[item.id] = true
+                        _itemsModel.append({ shot: item })
+                    }
                 }
-                items = merged
             } else {
-                items = batch
+                const nextSeen = {}
+                for (let i = 0; i < batch.length; i++) {
+                    if (batch[i] && batch[i].id)
+                        nextSeen[batch[i].id] = true
+                }
+                _seenIds = nextSeen
+                const added = RowSync.delta(_itemsModel, batch, "shot", _shotKey).added
+                if (added > 12 || _itemsModel.count === 0)
+                    RowSync.overwrite(_itemsModel, batch, "shot", _shotSame)
+                else
+                    RowSync.sync(_itemsModel, batch, "shot", _shotKey, _shotSame)
             }
-            _nextOffset = items.length
+            _nextOffset = _itemsModel.count
+            _rev += 1
         } catch (e) {
             error = "截图索引解析失败"
         }
@@ -207,7 +270,10 @@ Singleton {
         id: queryDebounce
         interval: 160
         repeat: false
-        onTriggered: root.refresh()
+        onTriggered: {
+            root.resetScrollTick += 1
+            root.refresh(false)
+        }
     }
 
     Timer {
@@ -246,7 +312,7 @@ Singleton {
                         root.statusHint = "拼图完成 " + d.width + "×" + d.height + "（已复制）"
                         hintClearTimer.restart()
                         root.stitched(String(d.path || ""), Number(d.width) || 0, Number(d.height) || 0)
-                        root.refresh()
+                        root.refresh(true)
                     } else {
                         root.error = String(d.error || "拼图失败")
                     }
@@ -265,6 +331,10 @@ Singleton {
         id: deleteProc
         command: ["true"]
         stdout: StdioCollector { onStreamFinished: {} }
-        onExited: root.refresh()
+        // 删项已在本地增量摘除，成功时不必整表 refresh 冲掉已翻页进度；仅失败时回拉纠偏
+        onExited: function(code) {
+            if (code !== 0)
+                root.refresh(true)
+        }
     }
 }

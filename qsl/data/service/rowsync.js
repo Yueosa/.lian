@@ -23,7 +23,7 @@
 //     plan-notes.md：扫完多出一条一样的 SSID 叠在原来那条上）
 // 拿不准就给 keyOf 一个业务上的稳定键（SSID、MAC、包名），键相同而对象换了
 // 的情况下面那条 setProperty 会原地换值，行不动。
-function sync(model, list, role, keyOf) {
+function sync(model, list, role, keyOf, sameOf) {
     const key = keyOf || function (x) { return x }
     const wanted = []
     for (let i = 0; i < list.length; i++)
@@ -68,8 +68,11 @@ function sync(model, list, role, keyOf) {
         if (cur !== j)
             model.move(cur, j, 1)
         // 键没变但内容变了（包的版本号跳了一档）：原地换值。
-        // 走 insert 会让这一行重播入场动画，明明它只是改了个版本号
-        if (model.get(j)[role] !== list[j])
+        // 走 insert 会让这一行重播入场动画，明明它只是改了个版本号；
+        // 若调用方提供 sameOf 且内容完全未变，则跳过 setProperty 避免触发 ListView 无谓重排
+        const curVal = model.get(j)[role]
+        const changed = sameOf ? !sameOf(curVal, list[j]) : (curVal !== list[j])
+        if (changed)
             model.setProperty(j, role, list[j])
     }
 }
@@ -113,10 +116,12 @@ function delta(model, list, role, keyOf) {
 // 而且 48 次插入 = 48 次布局。这一拍反正不播行级动画，身份就不值钱了。
 // 关键是 count **不经 0**：清空重填会让容器自报空、按占位协议先收一半，再变
 // 非空又要等上升沿防抖，复位那一下只能跳（实测 128 → … → 72 → 一帧 352）
-function overwrite(model, list, role) {
+function overwrite(model, list, role, sameOf) {
     const keep = Math.min(model.count, list.length)
     for (let i = 0; i < keep; i++) {
-        if (model.get(i)[role] !== list[i])
+        const curVal = model.get(i)[role]
+        const changed = sameOf ? !sameOf(curVal, list[i]) : (curVal !== list[i])
+        if (changed)
             model.setProperty(i, role, list[i])
     }
     if (model.count > list.length)
