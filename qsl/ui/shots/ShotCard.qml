@@ -1,19 +1,38 @@
 // ShotCard — 截图管理器主卡（顶栏筛选 + 左虚拟化分页缩略图网格 + 右拓扑拼图/详情台）
+// 使用 FocusScope + forceActiveFocus 承接全套键盘导航：
+//   ←→↑↓ 选图（自动滚入视野并触发翻页） · Enter 复制 · S 拼图 · 1-4 切筛选 · M 切月份 · O 打开目录 · Del 删
 
+import Qt5Compat.GraphicalEffects
 import QtQuick
 import QtQuick.Layouts
 import qs.Components
 import qs.data.service
 import qs.data.state
 
-Item {
+FocusScope {
     id: root
 
     property var sharedState: null
-    readonly property int cardHeight: sharedState ? sharedState.panelHeight : 520
-    readonly property bool compactLayout: width < 660
+    readonly property int cardHeight: sharedState ? sharedState.panelHeight : 532
 
     implicitHeight: cardHeight
+    focus: true
+
+    Component.onCompleted: Qt.callLater(root.forceActiveFocus)
+
+    Connections {
+        target: root.sharedState
+        function onFocusTickChanged() { Qt.callLater(root.forceActiveFocus) }
+        function onSelectedIndexChanged() {
+            if (!root.sharedState)
+                return
+            const idx = root.sharedState.selectedIndex
+            if (idx >= 0 && idx < gridView.count)
+                gridView.positionViewAtIndex(idx, GridView.Contain)
+            if (Shots.hasMore && !Shots.loading && idx >= gridView.count - 6)
+                Shots.loadMore()
+        }
+    }
 
     function formatTime(ts) {
         const n = Number(ts) || 0
@@ -63,10 +82,11 @@ Item {
             Shots.setMonth(ms[idx + 1])
     }
 
+    Keys.priority: Keys.BeforeItem
     Keys.onPressed: (e) => {
         if (!sharedState)
             return
-        const cols = Math.max(1, Math.floor(gridView.width / gridView.cellWidth))
+        const cols = Math.max(1, gridView.cols)
         if (e.key === Qt.Key_Left) {
             sharedState.select(sharedState.selectedIndex - 1)
             e.accepted = true
@@ -79,13 +99,51 @@ Item {
         } else if (e.key === Qt.Key_Down) {
             sharedState.select(sharedState.selectedIndex + cols)
             e.accepted = true
+        } else if (e.key === Qt.Key_Home) {
+            sharedState.select(0)
+            e.accepted = true
         } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
             sharedState.copyCurrent()
             e.accepted = true
-        } else if (e.key === Qt.Key_Delete) {
-            sharedState.deleteCurrent()
+        } else if (e.key === Qt.Key_C) {
+            sharedState.copyCurrent()
             e.accepted = true
+        } else if (e.key === Qt.Key_S) {
+            if (inspector.isBundle)
+                sharedState.stitchCurrent()
+            else
+                sharedState.copyCurrent()
+            e.accepted = true
+        } else if (e.key === Qt.Key_1) {
+            Shots.setKind("all")
+            e.accepted = true
+        } else if (e.key === Qt.Key_2) {
+            Shots.setKind("bundle")
+            e.accepted = true
+        } else if (e.key === Qt.Key_3) {
+            Shots.setKind("region")
+            e.accepted = true
+        } else if (e.key === Qt.Key_4) {
+            Shots.setKind("stitch")
+            e.accepted = true
+        } else if (e.key === Qt.Key_M) {
+            root.cycleMonth()
+            e.accepted = true
+        } else if (e.key === Qt.Key_O) {
+            Shots.openDir(sharedState.selectedItem ? sharedState.selectedItem.path : "")
+            e.accepted = true
+        } else if (e.key === Qt.Key_Delete) {
+            e.accepted = true
+            if (e.isAutoRepeat)
+                return
+            sharedState.deleteCurrent()
         }
+    }
+
+    // 点卡片内空白处始终保活键盘焦点，且阻断穿透到 RailPage 关窗
+    MouseArea {
+        anchors.fill: parent
+        onClicked: root.forceActiveFocus()
     }
 
     ColumnLayout {
@@ -98,7 +156,6 @@ Item {
             Layout.fillWidth: true
             spacing: Size.spacing.sm
 
-            // 类型分段滑块
             Rectangle {
                 id: kindTrack
                 implicitWidth: kindRow.implicitWidth + 6
@@ -145,14 +202,16 @@ Item {
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: Shots.setKind(modelData.id)
+                                onClicked: {
+                                    Shots.setKind(modelData.id)
+                                    root.forceActiveFocus()
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 月份切换胶囊（点击在「全部 / 最近各月」间循环）
             Rectangle {
                 visible: (Shots.months || []).length > 0
                 implicitWidth: mRow.implicitWidth + 16
@@ -192,7 +251,10 @@ Item {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.cycleMonth()
+                    onClicked: {
+                        root.cycleMonth()
+                        root.forceActiveFocus()
+                    }
                 }
             }
 
@@ -212,7 +274,6 @@ Item {
                 elide: Text.ElideRight
             }
 
-            // 快捷操作按钮组
             Row {
                 spacing: Size.spacing.xs
 
@@ -235,9 +296,12 @@ Item {
                     icon: "folder_open"
                     buttonSize: 30
                     iconSize: Size.iconSize.md
-                    onClicked: Shots.openDir(
-                        root.sharedState && root.sharedState.selectedItem
-                            ? root.sharedState.selectedItem.path : "")
+                    onClicked: {
+                        Shots.openDir(
+                            root.sharedState && root.sharedState.selectedItem
+                                ? root.sharedState.selectedItem.path : "")
+                        root.forceActiveFocus()
+                    }
                 }
             }
         }
@@ -252,7 +316,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.preferredWidth: Math.round(parent.width * 0.58)
+                Layout.minimumWidth: 280
                 radius: Size.rounding.lg
                 color: ThemeColors.surfaceContainerLow
                 clip: true
@@ -261,9 +325,9 @@ Item {
                     id: gridView
                     anchors.fill: parent
                     anchors.margins: Size.spacing.xs
-                    readonly property int cols: Math.max(2, Math.floor(width / 148))
+                    readonly property int cols: Math.max(2, Math.floor(width / 150))
                     cellWidth: Math.floor(width / cols)
-                    cellHeight: 122
+                    cellHeight: 126
                     cacheBuffer: 260
                     clip: true
                     model: Shots.items
@@ -288,6 +352,7 @@ Item {
                         readonly property string badgeText: root.kindBadge(modelData)
 
                         Rectangle {
+                            id: cellCard
                             anchors.fill: parent
                             anchors.margins: 4
                             radius: Size.rounding.md
@@ -298,63 +363,92 @@ Item {
                             border.color: selected
                                 ? ThemeColors.primary
                                 : ThemeColors.outlineVariant
-                            clip: true
 
-                            Image {
+                            // 独立缩略图槽：clip + OpacityMask 真正圆角裁切，绝不溢出到 metaBar 或卡外
+                            Item {
+                                id: thumbBox
                                 anchors.top: parent.top
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.bottom: metaBar.top
-                                anchors.margins: 2
-                                source: modelData && modelData.thumb
-                                    ? ("file://" + modelData.thumb) : ""
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                cache: false
-                                sourceSize: Qt.size(220, 140)
-                            }
+                                anchors.topMargin: 4
+                                anchors.leftMargin: 4
+                                anchors.rightMargin: 4
+                                anchors.bottomMargin: 2
+                                clip: true
 
-                            // 左上多屏/类型角标
-                            Rectangle {
-                                visible: cell.badgeText.length > 0
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.margins: 6
-                                width: bTxt.implicitWidth + 10
-                                height: 18
-                                radius: Size.rounding.full
-                                color: Number(modelData.output_count) > 1
-                                    ? ThemeColors.primary
-                                    : Qt.rgba(0, 0, 0, 0.58)
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: Size.rounding.sm
+                                    color: ThemeColors.surfaceContainer
+                                }
 
-                                Text {
-                                    id: bTxt
-                                    anchors.centerIn: parent
-                                    text: cell.badgeText
+                                Image {
+                                    id: cellThumb
+                                    anchors.fill: parent
+                                    clip: true
+                                    source: modelData && modelData.thumb
+                                        ? ("file://" + modelData.thumb) : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    smooth: true
+                                    cache: false
+                                    sourceSize: Qt.size(260, 180)
+                                    layer.enabled: status === Image.Ready && width > 0 && height > 0
+                                    layer.smooth: true
+                                    layer.effect: OpacityMask {
+                                        maskSource: Item {
+                                            width: thumbBox.width
+                                            height: thumbBox.height
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                radius: Size.rounding.sm
+                                                color: "#000000"
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 左上多屏/类型角标
+                                Rectangle {
+                                    visible: cell.badgeText.length > 0
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    anchors.margins: 5
+                                    width: bTxt.implicitWidth + 10
+                                    height: 18
+                                    radius: Size.rounding.full
                                     color: Number(modelData.output_count) > 1
-                                        ? ThemeColors.primaryText
-                                        : "#ffffff"
-                                    font.family: Size.fontSans
-                                    font.pixelSize: Size.fontSize.labelSmall
-                                    font.bold: true
+                                        ? ThemeColors.primary
+                                        : Qt.rgba(0, 0, 0, 0.58)
+
+                                    Text {
+                                        id: bTxt
+                                        anchors.centerIn: parent
+                                        text: cell.badgeText
+                                        color: Number(modelData.output_count) > 1
+                                            ? ThemeColors.primaryText
+                                            : "#ffffff"
+                                        font.family: Size.fontSans
+                                        font.pixelSize: Size.fontSize.labelSmall
+                                        font.bold: true
+                                    }
                                 }
                             }
 
-                            // 底部信息条
-                            Rectangle {
+                            // 底部信息条（位于 cellCard 内圆角之上，不遮挡边框）
+                            Item {
                                 id: metaBar
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
-                                height: 22
-                                color: selected
-                                    ? ThemeColors.primaryContainer
-                                    : ThemeColors.surfaceContainer
+                                anchors.leftMargin: 6
+                                anchors.rightMargin: 6
+                                anchors.bottomMargin: 3
+                                height: 20
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 6
-                                    anchors.rightMargin: 6
                                     spacing: 4
 
                                     Text {
@@ -383,12 +477,14 @@ Item {
                                 onClicked: {
                                     if (root.sharedState)
                                         root.sharedState.select(cell.index)
+                                    root.forceActiveFocus()
                                 }
                                 onDoubleClicked: {
                                     if (root.sharedState) {
                                         root.sharedState.select(cell.index)
                                         root.sharedState.copyCurrent()
                                     }
+                                    root.forceActiveFocus()
                                 }
                             }
                         }
@@ -422,8 +518,9 @@ Item {
             Rectangle {
                 id: inspector
                 Layout.fillHeight: true
-                Layout.preferredWidth: Math.round(parent.width * 0.42)
+                Layout.preferredWidth: 320
                 Layout.minimumWidth: 260
+                Layout.maximumWidth: 360
                 radius: Size.rounding.lg
                 color: ThemeColors.surfaceContainerLow
 
@@ -480,6 +577,7 @@ Item {
                             model: inspector.cur ? (inspector.cur.outputs || []) : []
 
                             Rectangle {
+                                id: monBox
                                 required property var modelData
                                 readonly property bool ready: !!(modelData && modelData.file && modelData.file.length > 0)
                                 readonly property bool checked: ready && root.sharedState
@@ -494,16 +592,36 @@ Item {
                                 border.width: checked ? 2 : 1
                                 border.color: checked ? ThemeColors.primary : ThemeColors.outlineVariant
                                 opacity: checked ? 1.0 : 0.45
-                                clip: true
 
-                                Image {
+                                Item {
+                                    id: monImgWrap
                                     anchors.fill: parent
                                     anchors.margins: 2
-                                    source: modelData.thumb ? ("file://" + modelData.thumb) : ""
-                                    fillMode: Image.PreserveAspectCrop
-                                    asynchronous: true
-                                    cache: false
-                                    sourceSize: Qt.size(220, 220)
+                                    clip: true
+
+                                    Image {
+                                        anchors.fill: parent
+                                        clip: true
+                                        source: modelData.thumb ? ("file://" + modelData.thumb) : ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        smooth: true
+                                        cache: false
+                                        sourceSize: Qt.size(220, 220)
+                                        layer.enabled: status === Image.Ready && width > 0 && height > 0
+                                        layer.smooth: true
+                                        layer.effect: OpacityMask {
+                                            maskSource: Item {
+                                                width: monImgWrap.width
+                                                height: monImgWrap.height
+                                                Rectangle {
+                                                    anchors.fill: parent
+                                                    radius: Math.max(2, Size.rounding.sm - 2)
+                                                    color: "#000000"
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
 
                                 Rectangle {
@@ -529,7 +647,11 @@ Item {
                                     anchors.fill: parent
                                     enabled: ready
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: if (root.sharedState) root.sharedState.toggleOutput(modelData.name)
+                                    onClicked: {
+                                        if (root.sharedState)
+                                            root.sharedState.toggleOutput(modelData.name)
+                                        root.forceActiveFocus()
+                                    }
                                 }
                             }
                         }
@@ -545,8 +667,9 @@ Item {
                         }
                     }
 
-                    // 2) 单图大预览（非多屏包时显示）
+                    // 2) 单图大预览（非多屏包时显示，按比例完整可见且圆角裁切）
                     Rectangle {
+                        id: previewBox
                         visible: !inspector.isBundle
                         Layout.fillWidth: true
                         Layout.preferredHeight: 220
@@ -554,17 +677,40 @@ Item {
                         color: ThemeColors.surfaceContainerHigh
                         border.width: 1
                         border.color: ThemeColors.outlineVariant
-                        clip: true
 
-                        Image {
+                        Item {
+                            id: previewImgWrap
                             anchors.fill: parent
-                            anchors.margins: 4
-                            source: inspector.cur && inspector.cur.thumb
-                                ? ("file://" + inspector.cur.thumb) : ""
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
-                            cache: false
-                            sourceSize: Qt.size(420, 300)
+                            anchors.margins: 6
+                            clip: true
+
+                            Image {
+                                id: previewImg
+                                anchors.fill: parent
+                                clip: true
+                                source: inspector.cur && inspector.cur.thumb
+                                    ? ("file://" + inspector.cur.thumb) : ""
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                smooth: true
+                                cache: false
+                                sourceSize: Qt.size(480, 340)
+                                layer.enabled: status === Image.Ready && paintedWidth > 0 && paintedHeight > 0
+                                layer.smooth: true
+                                layer.effect: OpacityMask {
+                                    maskSource: Item {
+                                        width: previewImg.width
+                                        height: previewImg.height
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: previewImg.paintedWidth
+                                            height: previewImg.paintedHeight
+                                            radius: Size.rounding.sm
+                                            color: "#000000"
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -582,12 +728,15 @@ Item {
                                 icon: "content_copy"
                                 text: "仅复制 " + modelData.name
                                 filled: true
-                                onClicked: Shots.copyFile(modelData.file)
+                                onClicked: {
+                                    Shots.copyFile(modelData.file)
+                                    root.forceActiveFocus()
+                                }
                             }
                         }
                     }
 
-                    // 4) 拼图底色选择 + 一键拼图（仅多屏包）
+                    // 4) 拼图底色选择（仅多屏包）
                     RowLayout {
                         visible: inspector.isBundle
                         Layout.fillWidth: true
@@ -633,7 +782,11 @@ Item {
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: if (root.sharedState) root.sharedState.stitchBg = modelData.id
+                                    onClicked: {
+                                        if (root.sharedState)
+                                            root.sharedState.stitchBg = modelData.id
+                                        root.forceActiveFocus()
+                                    }
                                 }
                             }
                         }
@@ -696,8 +849,8 @@ Item {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: inspector.isBundle
-                                        ? (Shots.stitching ? "拼接中..." : "拼接所选并复制")
-                                        : "复制到剪贴板"
+                                        ? (Shots.stitching ? "拼接中..." : "拼接所选并复制 (S)")
+                                        : "复制到剪贴板 (Enter)"
                                     font.family: Size.fontSans
                                     font.pixelSize: Size.fontSize.bodySmall
                                     font.bold: true
@@ -716,6 +869,7 @@ Item {
                                         root.sharedState.stitchCurrent()
                                     else
                                         root.sharedState.copyCurrent()
+                                    root.forceActiveFocus()
                                 }
                             }
                         }
@@ -755,7 +909,11 @@ Item {
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: if (root.sharedState) root.sharedState.deleteCurrent()
+                                onClicked: {
+                                    if (root.sharedState)
+                                        root.sharedState.deleteCurrent()
+                                    root.forceActiveFocus()
+                                }
                             }
                         }
                     }
@@ -770,6 +928,17 @@ Item {
                     font.pixelSize: Size.fontSize.bodySmall
                 }
             }
+        }
+
+        // 底栏极简键位提示条
+        Text {
+            Layout.fillWidth: true
+            text: "←→↑↓ 选择  ·  Enter/C 复制  ·  S 拼图  ·  1-4 筛选  ·  M 月份  ·  O 目录  ·  Del 删除  ·  Esc 关闭"
+            color: ThemeColors.textMuted
+            font.family: Size.fontSans
+            font.pixelSize: Size.fontSize.labelSmall
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
         }
     }
 }

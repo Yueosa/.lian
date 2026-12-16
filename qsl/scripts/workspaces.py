@@ -40,8 +40,14 @@ def _load_json(args: list[str], default):
 
 
 def _switch_workspace(workspace_id: int) -> None:
+    # 本机 Hyprland 0.55 为 Lua 主配，必须走 hyprctl eval + hl.dispatch(hl.dsp.focus(...))
+    # （与 qsl/data/service/HyprService.qml focusWorkspace 保持同一出口）
     subprocess.run(
-        ["hyprctl", "dispatch", "workspace", str(workspace_id)],
+        [
+            "hyprctl",
+            "eval",
+            f"hl.dispatch(hl.dsp.focus({{ workspace = {workspace_id} }}))",
+        ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )

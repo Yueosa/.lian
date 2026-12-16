@@ -54,6 +54,7 @@ struct ClipState {
     manager: Option<ZwlrDataControlManagerV1>,
     device: Option<ZwlrDataControlDeviceV1>,
     offers: HashMap<ObjectId, Vec<String>>,
+    current_offer: Option<ZwlrDataControlOfferV1>,
     active_sources: HashMap<ObjectId, (ZwlrDataControlSourceV1, HashMap<String, OfferData>)>,
     last_captured: Arc<Mutex<Option<SelectionPayload>>>,
     self_owning: bool,
@@ -67,6 +68,7 @@ impl ClipState {
             manager: None,
             device: None,
             offers: HashMap::new(),
+            current_offer: None,
             active_sources: HashMap::new(),
             last_captured: Arc::new(Mutex::new(None)),
             self_owning: false,
@@ -238,6 +240,12 @@ impl Dispatch<ZwlrDataControlOfferV1, ()> for ClipState {
 }
 
 impl Dispatch<ZwlrDataControlDeviceV1, ()> for ClipState {
+    // data_offer (opcode 0) 会在客户端动态创建子对象 ZwlrDataControlOfferV1，
+    // wayland-client 0.31 必须声明 event_created_child! 否则首次收事件即 panic
+    wayland_client::event_created_child!(ClipState, ZwlrDataControlDeviceV1, [
+        zwlr_data_control_device_v1::EVT_DATA_OFFER_OPCODE => (ZwlrDataControlOfferV1, ()),
+    ]);
+
     fn event(
         state: &mut Self,
         _: &ZwlrDataControlDeviceV1,
@@ -274,6 +282,10 @@ impl Dispatch<ZwlrDataControlDeviceV1, ()> for ClipState {
                 }
             }
             zwlr_data_control_device_v1::Event::Selection { id: Some(offer) } => {
+                // 延迟销毁上一个 offer，确保新 offer 的异步 receive 期间对象全程存活
+                if let Some(prev) = state.current_offer.take() {
+                    prev.destroy();
+                }
                 let mimes = state.offers.remove(&offer.id()).unwrap_or_default();
                 if mimes.iter().any(|m| m == SENTINEL_MIME) {
                     offer.destroy();
@@ -294,7 +306,7 @@ impl Dispatch<ZwlrDataControlDeviceV1, ()> for ClipState {
                 let _ = conn.flush();
                 // 立刻关掉写端，让读端在源应用写完关闭后能正常收到 EOF
                 drop(write_fd);
-                offer.destroy();
+                state.current_offer = Some(offer);
 
                 let last_slot = Arc::clone(&state.last_captured);
                 thread::spawn(move || {

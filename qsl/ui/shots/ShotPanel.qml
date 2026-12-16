@@ -59,8 +59,9 @@ RailPage {
     QtObject {
         id: shotState
 
-        readonly property int panelHeight: 520
+        readonly property int panelHeight: 532
         property int selectedIndex: 0
+        property int focusTick: 0
         property string stitchBg: "transparent"   // transparent | cream | dark
         property var checkedOutputs: ({})         // { outputName: true/false }
         property string _checkedForId: ""
@@ -78,6 +79,7 @@ RailPage {
             deleteArmed = false
             _checkedForId = ""
             checkedOutputs = ({})
+            focusTick += 1
         }
 
         function clampSelection() {
