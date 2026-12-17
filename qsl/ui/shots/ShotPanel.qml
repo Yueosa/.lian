@@ -85,6 +85,7 @@ RailPage {
             navImmediate = true
             navTick += 1
             focusTick += 1
+            syncCheckedForCurrent()
         }
 
         function clampSelection() {

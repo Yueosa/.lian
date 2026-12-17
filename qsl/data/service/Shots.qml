@@ -45,6 +45,10 @@ Singleton {
     property int _nextOffset: 0
     property bool _appendMode: false
     property var _seenIds: ({})
+    // 原始完整 JS 对象旁路索引：Qt ListModel 会把嵌套数组 outputs 自动包装成 QQmlListModel
+    // （导致 Array.isArray(outputs) 为 false、右侧多屏拼图台失效）；GridView 只放纯标量格数据，
+    // itemAt() 返回未改写的原始 JS 对象
+    property var _rawById: ({})
     property int _reqSeq: 0
 
     ListModel {
@@ -54,8 +58,25 @@ Singleton {
 
     signal stitched(string path, int width, int height)
 
+    function _toGridRow(item) {
+        return {
+            id: String(item.id || ""),
+            kind: String(item.kind || ""),
+            thumb: String(item.thumb || ""),
+            created_at: Number(item.created_at) || 0,
+            width: Number(item.width) || 0,
+            height: Number(item.height) || 0,
+            output_count: Number(item.output_count) || 0
+        }
+    }
+
     function itemAt(i) {
-        return (i >= 0 && i < _itemsModel.count) ? _itemsModel.get(i).shot : null
+        if (i < 0 || i >= _itemsModel.count)
+            return null
+        const row = _itemsModel.get(i).shot
+        if (!row || !row.id)
+            return null
+        return _rawById[row.id] || row
     }
 
     function _shotKey(s) {
@@ -193,6 +214,7 @@ Singleton {
             }
         }
         delete _seenIds[sid]
+        delete _rawById[sid]
         total = Math.max(0, total - 1)
         _nextOffset = _itemsModel.count
         _rev += 1
@@ -221,6 +243,7 @@ Singleton {
         queryDebounce.stop()
         _itemsModel.clear()
         _seenIds = ({})
+        _rawById = ({})
         loading = false
         error = ""
         statusHint = ""
@@ -243,21 +266,29 @@ Singleton {
                     const item = batch[i]
                     if (item && item.id && !_seenIds[item.id]) {
                         _seenIds[item.id] = true
-                        _itemsModel.append({ shot: item })
+                        _rawById[item.id] = item
+                        _itemsModel.append({ shot: _toGridRow(item) })
                     }
                 }
             } else {
                 const nextSeen = {}
+                const nextRaw = {}
+                const gridRows = []
                 for (let i = 0; i < batch.length; i++) {
-                    if (batch[i] && batch[i].id)
-                        nextSeen[batch[i].id] = true
+                    const item = batch[i]
+                    if (item && item.id) {
+                        nextSeen[item.id] = true
+                        nextRaw[item.id] = item
+                        gridRows.push(_toGridRow(item))
+                    }
                 }
                 _seenIds = nextSeen
-                const added = RowSync.delta(_itemsModel, batch, "shot", _shotKey).added
+                _rawById = nextRaw
+                const added = RowSync.delta(_itemsModel, gridRows, "shot", _shotKey).added
                 if (added > 12 || _itemsModel.count === 0)
-                    RowSync.overwrite(_itemsModel, batch, "shot", _shotSame)
+                    RowSync.overwrite(_itemsModel, gridRows, "shot", _shotSame)
                 else
-                    RowSync.sync(_itemsModel, batch, "shot", _shotKey, _shotSame)
+                    RowSync.sync(_itemsModel, gridRows, "shot", _shotKey, _shotSame)
             }
             _nextOffset = _itemsModel.count
             _rev += 1

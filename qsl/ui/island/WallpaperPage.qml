@@ -58,7 +58,10 @@ FocusScope {
         _detailToken = Lianwall.acquireDetail(root.screenName)
         forceActiveFocus()
     }
-    Component.onDestruction: Lianwall.releaseDetail(_detailToken)
+    Component.onDestruction: {
+        _pageAlive = false
+        Lianwall.releaseDetail(_detailToken)
+    }
 
     onScreenNameChanged: {
         if (_detailToken > 0 && Lianwall.activeOutput !== root.screenName) {
@@ -216,9 +219,16 @@ FocusScope {
         clampFocus()
     }
 
+    property bool _pageAlive: true
+
     Connections {
         target: Lianwall
-        function onItemsChanged() { Qt.callLater(() => root.syncReel(false)) }
+        function onItemsChanged() {
+            Qt.callLater(() => {
+                if (root && root._pageAlive)
+                    root.syncReel(false)
+            })
+        }
     }
 
     // 焦点绕圈走。不夹在 [0, n-1]：夹住的话走到列表两端，卷轴一侧就空掉

@@ -20,6 +20,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 use store::{OfferData, SelectionPayload, SENTINEL_MIME};
 use wayland_client::backend::ObjectId;
 use wayland_client::protocol::{wl_registry, wl_seat};
@@ -58,6 +59,9 @@ struct ClipState {
     active_sources: HashMap<ObjectId, (ZwlrDataControlSourceV1, HashMap<String, OfferData>)>,
     last_captured: Arc<Mutex<Option<SelectionPayload>>>,
     self_owning: bool,
+    // Selection(None) 防抖截止时间：GTK/Chromium/Thunar 复制前会先发 set_selection(NULL)
+    // 再发新 selection；延迟 150ms 确认源应用真的退出后再接管保活，绝不抢占刚复制的新内容
+    persist_deadline: Option<Instant>,
     running: bool,
 }
 
@@ -72,6 +76,7 @@ impl ClipState {
             active_sources: HashMap::new(),
             last_captured: Arc::new(Mutex::new(None)),
             self_owning: false,
+            persist_deadline: None,
             running: true,
         }
     }
@@ -88,6 +93,7 @@ impl ClipState {
         dev.set_selection(Some(&src));
         self.active_sources.insert(id, (src, map));
         self.self_owning = true;
+        self.persist_deadline = None;
         if let Ok(mut guard) = self.last_captured.lock() {
             *guard = Some(payload);
         }
@@ -155,7 +161,13 @@ fn read_pipe_bounded(fd: OwnedFd, max_bytes: usize) -> Vec<u8> {
 
     loop {
         let prc = unsafe { libc::poll(&mut pfd, 1, 3000) };
-        if prc <= 0 {
+        if prc < 0 {
+            if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            break;
+        }
+        if prc == 0 {
             break;
         }
         match file.read(&mut chunk) {
@@ -252,7 +264,7 @@ impl Dispatch<ZwlrDataControlDeviceV1, ()> for ClipState {
         event: zwlr_data_control_device_v1::Event,
         _: &(),
         conn: &Connection,
-        qh: &QueueHandle<Self>,
+        _: &QueueHandle<Self>,
     ) {
         match event {
             zwlr_data_control_device_v1::Event::DataOffer { id } => {
@@ -269,19 +281,22 @@ impl Dispatch<ZwlrDataControlDeviceV1, ()> for ClipState {
                 state.running = false;
             }
             zwlr_data_control_device_v1::Event::Selection { id: None } => {
-                // 源应用退出导致 selection 消失：用最近一次捕获自动接管保活（替代 wl-clip-persist）
+                // 延迟 150ms 再接管保活：Thunar/GTK/Chromium 复制时会先清空再设新 selection，
+                // 若立刻 set_selection 会把用户刚复制的新内容覆盖回旧条目（导致首次必丢）
                 if !state.self_owning {
-                    let cached = state
+                    let has_cached = state
                         .last_captured
                         .lock()
                         .ok()
-                        .and_then(|g| g.clone());
-                    if let Some(payload) = cached {
-                        let _ = state.set_selection(payload, qh);
+                        .is_some_and(|g| g.is_some());
+                    if has_cached {
+                        state.persist_deadline = Some(Instant::now() + Duration::from_millis(150));
                     }
                 }
             }
             zwlr_data_control_device_v1::Event::Selection { id: Some(offer) } => {
+                // 收到新的 selection 立刻取消保活定时器，绝不抢占新内容
+                state.persist_deadline = None;
                 // 延迟销毁上一个 offer，确保新 offer 的异步 receive 期间对象全程存活
                 if let Some(prev) = state.current_offer.take() {
                     prev.destroy();
@@ -629,6 +644,22 @@ fn main() {
         if event_queue.dispatch_pending(&mut state).is_err() {
             break;
         }
+        // 仅当 150ms 内未收到新 Selection 时才接管保活（源应用确实已退出）
+        if let Some(dl) = state.persist_deadline {
+            if Instant::now() >= dl {
+                state.persist_deadline = None;
+                if !state.self_owning {
+                    let cached = state
+                        .last_captured
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.clone());
+                    if let Some(payload) = cached {
+                        let _ = state.set_selection(payload, &qh);
+                    }
+                }
+            }
+        }
         if event_queue.flush().is_err() {
             break;
         }
@@ -651,7 +682,14 @@ fn main() {
             },
         ];
 
-        let rc = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
+        let timeout_ms: libc::c_int = match state.persist_deadline {
+            Some(dl) => dl
+                .saturating_duration_since(Instant::now())
+                .as_millis()
+                .clamp(1, 500) as libc::c_int,
+            None => -1,
+        };
+        let rc = unsafe { libc::poll(pfds.as_mut_ptr(), 2, timeout_ms) };
         if rc < 0 {
             let err = std::io::Error::last_os_error();
             drop(read_guard);
