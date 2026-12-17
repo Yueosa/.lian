@@ -27,10 +27,16 @@ pub struct MinutelyPoint {
     pub precipitation_probability: u8,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Current {
     pub temperature: f64,
     pub apparent_temperature: f64,
+    #[serde(default = "default_true")]
+    pub is_day: bool,
     pub weather_code: u8,
     pub weather_text: String,
     pub icon_name: String,
@@ -137,6 +143,7 @@ pub struct SlimSnapshot {
 pub struct SlimCurrent {
     pub temperature: f64,
     pub apparent_temperature: f64,
+    pub is_day: bool,
     pub weather_code: u8,
     pub weather_text: String,
     pub icon_name: String,
@@ -210,6 +217,13 @@ impl WeatherSnapshot {
             .position(|h| h.time >= now)
             .unwrap_or(0);
 
+        // past_days=1 会把昨天塞在 daily[0]，用 rposition(date <= now) 精准对齐今天（跨时区同样成立）
+        let day_start = self
+            .daily
+            .iter()
+            .rposition(|d| d.date <= now)
+            .unwrap_or(0);
+
         let pm2_5 = value_at_now(&self.air_quality.pm2_5, now);
         let pm10 = value_at_now(&self.air_quality.pm10, now);
 
@@ -222,6 +236,7 @@ impl WeatherSnapshot {
             current: SlimCurrent {
                 temperature: self.current.temperature,
                 apparent_temperature: self.current.apparent_temperature,
+                is_day: self.current.is_day,
                 weather_code: self.current.weather_code,
                 weather_text: self.current.weather_text.clone(),
                 icon_name: self.current.icon_name.clone(),
@@ -264,6 +279,7 @@ impl WeatherSnapshot {
             daily: self
                 .daily
                 .iter()
+                .skip(day_start)
                 .take(SLIM_DAYS)
                 .map(|d| SlimDaily {
                     date: d.date,

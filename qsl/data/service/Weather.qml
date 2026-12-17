@@ -42,6 +42,7 @@ Singleton {
 
     property real tempC: 0
     property real feelsLikeC: 0
+    property bool isDay: true
     property int weatherCode: 0
     property string weatherText: ""
     property string iconName: ""
@@ -110,7 +111,7 @@ Singleton {
     readonly property string humidityText: ready ? (humidity + "%") : "--"
     readonly property string windText: ready ? ((windSpeedMs * 3.6).toFixed(1) + " km/h") : "--"
     readonly property string pressureText: ready ? (Math.round(pressure) + " hPa") : "--"
-    readonly property string iconSource: iconUrl(iconName, weatherCode, true)
+    readonly property string iconSource: iconUrl(iconName, weatherCode, isDay)
 
     property var hourly: []
     property var daily: []
@@ -296,6 +297,7 @@ Singleton {
         const cur = data.current || {}
         tempC = Number(cur.temperature) || 0
         feelsLikeC = Number(cur.apparent_temperature) || 0
+        isDay = cur.is_day !== undefined ? !!cur.is_day : true
         weatherCode = Number(cur.weather_code) || 0
         weatherText = String(cur.weather_text || "")
         iconName = String(cur.icon_name || "")

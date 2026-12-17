@@ -30,6 +30,7 @@ pub fn forecast(json: &Value) -> Result<(Current, Vec<Hourly>, Vec<Daily>), Stri
     let current = Current {
         temperature: f64_or(c, "temperature_2m", 0.0),
         apparent_temperature: f64_or(c, "apparent_temperature", 0.0),
+        is_day: f64_or(c, "is_day", 1.0) > 0.0,
         weather_code: u8_or(c, "weather_code", 0),
         weather_text: calculator::weather_text(u8_or(c, "weather_code", 0)).into(),
         icon_name: calculator::icon_name(u8_or(c, "weather_code", 0)).into(),
