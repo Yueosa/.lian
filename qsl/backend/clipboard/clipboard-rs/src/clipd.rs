@@ -18,6 +18,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -58,6 +59,8 @@ struct ClipState {
     current_offer: Option<ZwlrDataControlOfferV1>,
     active_sources: HashMap<ObjectId, (ZwlrDataControlSourceV1, HashMap<String, OfferData>)>,
     last_captured: Arc<Mutex<Option<SelectionPayload>>>,
+    // 单调捕获序号：防止慢速后台线程完成后把旧内容回写覆盖掉更新的 last_captured
+    capture_seq: Arc<AtomicU64>,
     self_owning: bool,
     // Selection(None) 防抖截止时间：GTK/Chromium/Thunar 复制前会先发 set_selection(NULL)
     // 再发新 selection；延迟 150ms 确认源应用真的退出后再接管保活，绝不抢占刚复制的新内容
@@ -75,6 +78,7 @@ impl ClipState {
             current_offer: None,
             active_sources: HashMap::new(),
             last_captured: Arc::new(Mutex::new(None)),
+            capture_seq: Arc::new(AtomicU64::new(0)),
             self_owning: false,
             persist_deadline: None,
             running: true,
@@ -94,6 +98,7 @@ impl ClipState {
         self.active_sources.insert(id, (src, map));
         self.self_owning = true;
         self.persist_deadline = None;
+        self.capture_seq.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut guard) = self.last_captured.lock() {
             *guard = Some(payload);
         }
@@ -186,6 +191,87 @@ fn read_pipe_bounded(fd: OwnedFd, max_bytes: usize) -> Vec<u8> {
     buf
 }
 
+// 带 5s 写超时的非阻塞管道写出，避免挂死的目标应用永久占用发送线程
+fn write_all_bounded(fd: OwnedFd, mut data: &[u8]) {
+    let raw_fd = fd.as_raw_fd();
+    unsafe {
+        let flags = libc::fcntl(raw_fd, libc::F_GETFL);
+        if flags >= 0 {
+            libc::fcntl(raw_fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+        }
+    }
+    let mut out = File::from(fd);
+    let mut pfd = libc::pollfd {
+        fd: raw_fd,
+        events: libc::POLLOUT,
+        revents: 0,
+    };
+    while !data.is_empty() {
+        let prc = unsafe { libc::poll(&mut pfd, 1, 5000) };
+        if prc < 0 {
+            if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            break;
+        }
+        if prc == 0 || (pfd.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL)) != 0 {
+            break;
+        }
+        match out.write(data) {
+            Ok(0) => break,
+            Ok(n) => data = &data[n..],
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+            Err(_) => break,
+        }
+    }
+}
+
+fn stream_file_bounded(fd: OwnedFd, path: &Path) {
+    let Ok(mut src) = File::open(path) else {
+        return;
+    };
+    let raw_fd = fd.as_raw_fd();
+    unsafe {
+        let flags = libc::fcntl(raw_fd, libc::F_GETFL);
+        if flags >= 0 {
+            libc::fcntl(raw_fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+        }
+    }
+    let mut out = File::from(fd);
+    let mut buf = [0u8; 32768];
+    let mut pfd = libc::pollfd {
+        fd: raw_fd,
+        events: libc::POLLOUT,
+        revents: 0,
+    };
+    loop {
+        let n = match src.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(_) => break,
+        };
+        let mut off = 0;
+        while off < n {
+            let prc = unsafe { libc::poll(&mut pfd, 1, 5000) };
+            if prc < 0 {
+                if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return;
+            }
+            if prc == 0 || (pfd.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL)) != 0 {
+                return;
+            }
+            match out.write(&buf[off..n]) {
+                Ok(0) => return,
+                Ok(w) => off += w,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+                Err(_) => return,
+            }
+        }
+    }
+}
+
 impl Dispatch<wl_registry::WlRegistry, ()> for ClipState {
     fn event(
         state: &mut Self,
@@ -268,6 +354,9 @@ impl Dispatch<ZwlrDataControlDeviceV1, ()> for ClipState {
     ) {
         match event {
             zwlr_data_control_device_v1::Event::DataOffer { id } => {
+                if state.offers.len() > 64 {
+                    state.offers.clear();
+                }
                 state.offers.entry(id.id()).or_default();
             }
             zwlr_data_control_device_v1::Event::PrimarySelection { id } => {
@@ -326,6 +415,8 @@ impl Dispatch<ZwlrDataControlDeviceV1, ()> for ClipState {
                 state.current_offer = Some(offer);
 
                 let last_slot = Arc::clone(&state.last_captured);
+                let seq_ref = Arc::clone(&state.capture_seq);
+                let my_seq = seq_ref.fetch_add(1, Ordering::SeqCst) + 1;
                 thread::spawn(move || {
                     let limit = if category == "image" {
                         store::MAX_IMAGE_INGEST_BYTES
@@ -369,10 +460,14 @@ impl Dispatch<ZwlrDataControlDeviceV1, ()> for ClipState {
                     };
                     if let Some(id) = ingested_id {
                         let _ = store::refresh_list_cache(&db);
-                        if let Some(rec) = store::load_record(&db, id) {
-                            if let Some(payload) = store::build_offer_payload(&rec) {
-                                if let Ok(mut g) = last_slot.lock() {
-                                    *g = Some(payload);
+                        if seq_ref.load(Ordering::SeqCst) == my_seq {
+                            if let Some(rec) = store::load_record(&db, id) {
+                                if let Some(payload) = store::build_offer_payload(&rec) {
+                                    if let Ok(mut g) = last_slot.lock() {
+                                        if seq_ref.load(Ordering::SeqCst) == my_seq {
+                                            *g = Some(payload);
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -404,17 +499,10 @@ impl Dispatch<ZwlrDataControlSourceV1, ()> for ClipState {
                     .get(&source.id())
                     .and_then(|(_, map)| map.get(&mime_type).cloned());
                 thread::spawn(move || {
-                    let mut out = File::from(fd);
                     if let Some(data) = data_opt {
                         match data {
-                            OfferData::Bytes(b) => {
-                                let _ = out.write_all(&b);
-                            }
-                            OfferData::File(p) => {
-                                if let Ok(mut f) = File::open(&p) {
-                                    let _ = std::io::copy(&mut f, &mut out);
-                                }
-                            }
+                            OfferData::Bytes(b) => write_all_bounded(fd, &b),
+                            OfferData::File(p) => stream_file_bounded(fd, &p),
                         }
                     }
                 });
@@ -554,6 +642,8 @@ fn handle_ipc_client(
             },
         },
         "clear" => {
+            state.persist_deadline = None;
+            state.capture_seq.fetch_add(1, Ordering::SeqCst);
             if let Ok(mut g) = state.last_captured.lock() {
                 *g = None;
             }

@@ -20,7 +20,10 @@ use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub const DEFAULT_LIMIT: usize = 300;
 pub const MAX_TEXT_FILE_ENTRIES: i64 = 2000;
@@ -126,6 +129,19 @@ pub fn now_unix() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+// 毫秒级单调排序戳：避免同一秒内连按两次复制时 updated_at 撞车导致顺序错乱
+pub fn now_millis() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn next_tmp_tag() -> String {
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("{}.{}", std::process::id(), seq)
 }
 
 pub fn sha256_hex(data: &[u8]) -> String {
@@ -323,7 +339,7 @@ fn save_thumb_jpeg(img: &image::DynamicImage, out: &Path) -> String {
         }
     }
     let rgb = img.thumbnail(THUMB_MAX, THUMB_MAX).to_rgb8();
-    let tmp = out.with_extension("tmp.jpg");
+    let tmp = out.with_extension(format!("{}.tmp.jpg", next_tmp_tag()));
     let ok = File::create(&tmp)
         .ok()
         .and_then(|mut f| {
@@ -335,7 +351,11 @@ fn save_thumb_jpeg(img: &image::DynamicImage, out: &Path) -> String {
         out.to_string_lossy().to_string()
     } else {
         let _ = fs::remove_file(&tmp);
-        String::new()
+        if out.is_file() {
+            out.to_string_lossy().to_string()
+        } else {
+            String::new()
+        }
     }
 }
 
@@ -421,7 +441,7 @@ pub fn probe_and_thumb_video(path: &Path) -> (String, u32, u32, f64) {
         return (out.to_string_lossy().to_string(), width, height, duration);
     }
     let _ = fs::create_dir_all(&dir);
-    let tmp = out.with_extension("tmp.jpg");
+    let tmp = out.with_extension(format!("{}.tmp.jpg", next_tmp_tag()));
     let seek = if duration > 1.0 { "0.5" } else { "0.0" };
     // -noaccurate_seek + 输入侧 -ss + 跳过音轨/字幕轨 + 5s 硬超时，数 GB 4K 视频也可 <100ms 出帧
     let mut ff = Command::new("ffmpeg");
@@ -493,12 +513,13 @@ pub fn ingest_text(conn: &Connection, text: &str) -> Result<Option<i64>, String>
     let hash = format!("txt:{}", sha256_hex(text.as_bytes()));
     let preview = make_text_preview(text);
     let ts = now_unix();
+    let ts_ms = now_millis();
     let size = text.len() as i64;
     conn.execute(
         "INSERT INTO entries (hash, kind, mime, preview, text_body, size_bytes, created_at, updated_at)
-         VALUES (?1, 'text', 'text/plain;charset=utf-8', ?2, ?3, ?4, ?5, ?5)
+         VALUES (?1, 'text', 'text/plain;charset=utf-8', ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT(hash) DO UPDATE SET updated_at = excluded.updated_at, preview = excluded.preview",
-        params![hash, preview, text, size, ts],
+        params![hash, preview, text, size, ts, ts_ms],
     )
     .map_err(|e| format!("insert text: {e}"))?;
     let id: i64 = conn
@@ -521,23 +542,27 @@ pub fn ingest_image_bytes(
     fs::create_dir_all(blobs_dir()).map_err(|e| format!("mkdir blobs: {e}"))?;
     let blob = blobs_dir().join(format!("{}.bin", content_hash));
     if !blob.is_file() {
-        let tmp = blobs_dir().join(format!("{}.tmp", content_hash));
+        let tmp = blobs_dir().join(format!("{}.{}.tmp", content_hash, next_tmp_tag()));
         fs::write(&tmp, bytes).map_err(|e| format!("write blob: {e}"))?;
-        fs::rename(&tmp, &blob).map_err(|e| format!("rename blob: {e}"))?;
+        let _ = fs::rename(&tmp, &blob);
+        if tmp.exists() {
+            let _ = fs::remove_file(&tmp);
+        }
     }
     let (thumb, w, h) = ensure_bytes_image_thumb(&content_hash, bytes);
     let preview = format!("图片 {}×{} ({})", w, h, mime);
     let ts = now_unix();
+    let ts_ms = now_millis();
     let blob_s = blob.to_string_lossy().to_string();
     conn.execute(
         "INSERT INTO entries (hash, kind, mime, preview, blob_path, thumb_path, width, height, size_bytes, created_at, updated_at)
-         VALUES (?1, 'image', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)
+         VALUES (?1, 'image', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
          ON CONFLICT(hash) DO UPDATE SET
             updated_at = excluded.updated_at,
             thumb_path = CASE WHEN excluded.thumb_path != '' THEN excluded.thumb_path ELSE entries.thumb_path END,
             width = CASE WHEN excluded.width > 0 THEN excluded.width ELSE entries.width END,
             height = CASE WHEN excluded.height > 0 THEN excluded.height ELSE entries.height END",
-        params![key_hash, mime, preview, blob_s, thumb, w as i64, h as i64, bytes.len() as i64, ts],
+        params![key_hash, mime, preview, blob_s, thumb, w as i64, h as i64, bytes.len() as i64, ts, ts_ms],
     )
     .map_err(|e| format!("insert image: {e}"))?;
     let id: i64 = conn
@@ -578,16 +603,17 @@ pub fn ingest_image_file_ref_fast(conn: &Connection, path: &Path) -> Result<Opti
         _ => "image/png",
     };
     let ts = now_unix();
+    let ts_ms = now_millis();
     conn.execute(
         "INSERT INTO entries (hash, kind, mime, preview, source_path, blob_path, thumb_path, width, height, size_bytes, created_at, updated_at)
-         VALUES (?1, 'image', ?2, ?3, ?4, '', ?5, ?6, ?7, ?8, ?9, ?9)
+         VALUES (?1, 'image', ?2, ?3, ?4, '', ?5, ?6, ?7, ?8, ?9, ?10)
          ON CONFLICT(hash) DO UPDATE SET
             updated_at = excluded.updated_at,
             thumb_path = CASE WHEN excluded.thumb_path != '' THEN excluded.thumb_path ELSE entries.thumb_path END,
             width = excluded.width,
             height = excluded.height,
             size_bytes = excluded.size_bytes",
-        params![hash, mime, preview, abs_s, thumb, w as i64, h as i64, md.size() as i64, ts],
+        params![hash, mime, preview, abs_s, thumb, w as i64, h as i64, md.size() as i64, ts, ts_ms],
     )
     .map_err(|e| format!("insert image_ref: {e}"))?;
     let id: i64 = conn
@@ -660,9 +686,10 @@ pub fn ingest_uris_fast(conn: &Connection, raw: &str) -> Result<Option<(i64, Str
     };
 
     let ts = now_unix();
+    let ts_ms = now_millis();
     conn.execute(
         "INSERT INTO entries (hash, kind, mime, preview, text_body, uris_json, thumb_path, width, height, duration_secs, size_bytes, file_count, created_at, updated_at)
-         VALUES (?1, ?2, 'text/uri-list', ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?11)
+         VALUES (?1, ?2, 'text/uri-list', ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?12)
          ON CONFLICT(hash) DO UPDATE SET
             updated_at = excluded.updated_at,
             kind = excluded.kind,
@@ -682,7 +709,8 @@ pub fn ingest_uris_fast(conn: &Connection, raw: &str) -> Result<Option<(i64, Str
             h as i64,
             total_size,
             file_count,
-            ts
+            ts,
+            ts_ms
         ],
     )
     .map_err(|e| format!("insert uris: {e}"))?;
@@ -789,7 +817,7 @@ pub fn load_record(conn: &Connection, id: i64) -> Option<StoredRecord> {
 pub fn bump_entry(conn: &Connection, id: i64) {
     let _ = conn.execute(
         "UPDATE entries SET updated_at = ?1 WHERE id = ?2",
-        params![now_unix(), id],
+        params![now_millis(), id],
     );
 }
 
@@ -828,6 +856,23 @@ pub fn build_offer_payload(rec: &StoredRecord) -> Option<SelectionPayload> {
             let plain = rec.uris.join("\n").into_bytes();
             mimes.push(("text/uri-list".into(), OfferData::Bytes(uri_list)));
             mimes.push(("x-special/gnome-copied-files".into(), OfferData::Bytes(gnome)));
+            // 单张图片文件同时声明对应 image/* MIME（零内存流式读盘），兼顾文件管理器与网页/聊天框直接贴图
+            if rec.kind == "image_file" && rec.uris.len() == 1 {
+                let p = PathBuf::from(&rec.uris[0]);
+                if p.is_file() {
+                    let img_mime = match ext_lower(&rec.uris[0]).as_str() {
+                        "png" => Some("image/png"),
+                        "jpg" | "jpeg" => Some("image/jpeg"),
+                        "webp" => Some("image/webp"),
+                        "gif" => Some("image/gif"),
+                        "bmp" => Some("image/bmp"),
+                        _ => None,
+                    };
+                    if let Some(im) = img_mime {
+                        mimes.push((im.into(), OfferData::File(p)));
+                    }
+                }
+            }
             mimes.push(("text/plain;charset=utf-8".into(), OfferData::Bytes(plain.clone())));
             mimes.push(("text/plain".into(), OfferData::Bytes(plain)));
         }
@@ -841,7 +886,7 @@ pub fn list_entries(conn: &Connection, limit: usize) -> Vec<ClipEntry> {
     let mut out = Vec::new();
     let mut stmt = match conn.prepare(
         "SELECT id, kind, mime, preview, thumb_path, width, height, duration_secs, size_bytes, file_count, uris_json, source_path, created_at
-         FROM entries ORDER BY updated_at DESC LIMIT ?1",
+         FROM entries ORDER BY updated_at DESC, id DESC LIMIT ?1",
     ) {
         Ok(s) => s,
         Err(_) => return out,
@@ -880,9 +925,11 @@ pub fn write_list_cache(entries: &[ClipEntry]) {
         let _ = fs::create_dir_all(parent);
     }
     if let Ok(s) = serde_json::to_string(entries) {
-        let tmp = p.with_extension("json.tmp");
+        let tmp = p.with_extension(format!("{}.json.tmp", next_tmp_tag()));
         if fs::write(&tmp, &s).is_ok() {
-            let _ = fs::rename(&tmp, &p);
+            if fs::rename(&tmp, &p).is_err() {
+                let _ = fs::remove_file(&tmp);
+            }
         }
     }
 }
