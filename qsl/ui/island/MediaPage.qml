@@ -48,14 +48,28 @@ Item {
 
     property real seekPos: 0
     property bool seeking: false
+    property bool _cavaHeld: false
+    readonly property bool wantCava: root.hasPlayer && Media.playing
+
+    function _syncCava(want) {
+        if (want === root._cavaHeld)
+            return
+        if (want)
+            Cava.acquire()
+        else
+            Cava.release()
+        root._cavaHeld = want
+    }
+
+    onWantCavaChanged: _syncCava(wantCava)
 
     Component.onCompleted: {
-        Cava.acquire()
+        _syncCava(wantCava)
         Lyrics.acquire()
         Media.syncLyrics()
     }
     Component.onDestruction: {
-        Cava.release()
+        _syncCava(false)
         Lyrics.release()
     }
 

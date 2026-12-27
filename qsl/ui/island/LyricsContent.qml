@@ -65,22 +65,31 @@ Item {
         }
     }
 
+    readonly property bool wantCava: lyricsRoot.visible && Media.playing
+
     onVisibleChanged: {
         if (visible) {
-            cavaReleaseTimer.stop()
-            _holdCava(true)
             // Hub→歌词：从默认宽起步，避免隐藏态测到 maxTextW 后突然拉长
             textW = defaultTextW
             Qt.callLater(kickVisible)
         } else {
             remountTimer.stop()
-            // 悬停看时钟 / 通知 toast 抢占期间不烧 cava；去抖避免快速来回时反复启停
+        }
+    }
+
+    onWantCavaChanged: {
+        if (wantCava) {
+            cavaReleaseTimer.stop()
+            _holdCava(true)
+        } else {
+            // 暂停 / 悬停看时钟 / 通知 toast 抢占期间不烧 cava；去抖避免快速来回时反复启停
             cavaReleaseTimer.restart()
+            _decayActive = true
         }
     }
 
     // Loader 在 toast/悬停时保持 active（拆了会让跑马灯与 Timer 状态丢失），
-    // 所以 Cava 的占用跟「可见」走而不是跟组件生命周期走。
+    // 所以 Cava 的占用跟「可见且播放中」走而不是跟组件生命周期走。
     property bool _cavaHeld: false
 
     function _holdCava(want) {
@@ -98,13 +107,13 @@ Item {
         interval: 500
         repeat: false
         onTriggered: {
-            if (!lyricsRoot.visible)
+            if (!lyricsRoot.wantCava)
                 lyricsRoot._holdCava(false)
         }
     }
 
     Component.onCompleted: {
-        if (visible)
+        if (wantCava)
             _holdCava(true)
         Lyrics.acquire()
         refresh()
@@ -213,7 +222,7 @@ Item {
         }
 
         function stepSpectrum() {
-            const r = Cava.values
+            const r = Media.playing ? Cava.values : null
             const s = lyricsRoot._smooth
             if (!r || r.length < 30) {
                 for (let i = 0; i < 6; i++) {
@@ -263,7 +272,7 @@ Item {
         // 静音去重断流 >50ms 后才起回落 Timer 把残余柱高平滑归零
         Connections {
             target: Cava
-            enabled: lyricsRoot.visible
+            enabled: lyricsRoot.wantCava
             function onValuesChanged() {
                 lyricsRoot._decayActive = false
                 spectrumBox.stepSpectrum()

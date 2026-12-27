@@ -167,13 +167,18 @@ ColumnLayout {
                     width: cavaStrip.barW
                     anchors.bottom: parent.bottom
                     height: {
+                        if (!Media.playing)
+                            return 3
                         const vals = Cava.values
                         if (!vals || vals.length < cavaStrip.bars)
                             return 3
                         return 3 + (vals[index] || 0) * (cavaStrip.height - 3)
                     }
                     radius: 3
-                    color: ThemeColors.withAlpha(ThemeColors.primary, 0.85)
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: ThemeColors.withAlpha(ThemeColors.tertiary, 0.85) }
+                        GradientStop { position: 1.0; color: ThemeColors.withAlpha(ThemeColors.primary, 0.88) }
+                    }
 
                     Behavior on height {
                         NumberAnimation { duration: 60; easing.type: Easing.OutQuad }
