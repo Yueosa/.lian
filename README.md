@@ -31,6 +31,9 @@
 所有源文件都放在 `~/.lian`，按需用软链分发到 XDG 路径，应用本身察觉不到这一层：
 
 ```bash
+# 历史里留过旧壁纸与截图，拉取时建议用浅克隆跳过历史对象
+git clone --depth=1 https://github.com/Yueosa/.lian.git ~/.lian
+
 # 例：只想要我的 kitty 配置
 ln -s ~/.lian/kitty ~/.config/kitty
 ```
