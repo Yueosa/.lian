@@ -4,7 +4,7 @@
 
 `Hyprland` + `Wayland` + `qsl`（自写的 Quickshell 外壳）+ `kitty` + `zsh`
 
-![Hyprland](./image/hyprland.png)
+![Hyprland](./image/preview/desktop-light.webp)
 
 </div>
 
@@ -23,6 +23,26 @@
 > 旧版 README（包含各模块的安装命令和截图）已归档到 [docs/archive/README-2026-12.md](docs/archive/README-2026-12.md)，不再维护。
 
 **执行任何命令之前，请确保你了解它在做什么。**
+
+---
+
+## 预览
+
+配色由 `lianwall` 换壁纸时触发 `matugen` 自动生成，横竖双屏同步随壁纸亮度自适应明暗风格（点击图片可看原图）：
+
+| 浅色 · 灵动岛概览 | 浅色 · 左右侧栏与启动器 |
+|---|---|
+| ![灵动岛概览](./image/preview/hub-overview.webp) | ![左右侧栏与启动器](./image/preview/panels-launcher.webp) |
+| **深色 · 双屏壁纸卷轴（`lianwall`）** | **深色 · 媒体、剪贴板与磁贴** |
+| ![双屏壁纸卷轴](./image/preview/hub-wallpaper.webp) | ![媒体、剪贴板与磁贴](./image/preview/hub-media-tools.webp) |
+| **深色 · 多屏截图管理器（`shotctl`）** | **深色 · 窗口切换、系统监控与通知** |
+| ![多屏截图管理器](./image/preview/shots-tools.webp) | ![窗口切换与系统监控](./image/preview/switcher-sysmon.webp) |
+
+<p align="center">
+  <img src="./image/preview/lockscreen.webp" alt="沉浸式多屏锁屏" />
+  <br />
+  <sub>沉浸式多屏锁屏（<code>Super+L</code>）—— 动态壁纸底、顶部交互 Tab、打字机一言与底部声波</sub>
+</p>
 
 ---
 
@@ -67,7 +87,7 @@ ln -s ~/.lian/kitty ~/.config/kitty
 | `bin/` | `~/.local/bin/` | 小工具与跳板脚本，见 [bin/README.md](bin/README.md) |
 | `applications/` | `~/.local/share/applications/` | 自定义与覆写的 `.desktop` 入口（`dsh` / `qq` / `steam`） |
 | `sddm/themes/` | `/usr/share/sddm/themes/`（复制） | 登录界面主题，见 [sddm/README.md](sddm/README.md) |
-| `image/` | — | README 截图与图标素材，不部署 |
+| `image/` | — | README 预览图（`preview/*.webp`）、归档截图与图标素材，不部署 |
 | `docs/` | — | 归档文档 |
 
 ---
