@@ -135,3 +135,10 @@ hl.layer_rule({
     no_anim = true,
     order = -1,
 })
+
+-- slurp 区域截图选框：禁 compositor 淡出动画，避免 grim 拍进 1px 选框残影
+hl.layer_rule({
+    name = "slurp-selection-noanim",
+    match = { namespace = "^selection$" },
+    no_anim = true,
+})

@@ -45,8 +45,12 @@ if [[ "${SCOPE:-region}" == "full" ]]; then
     wl-copy --type image/png < "$out" 2>/dev/null || true
     notify-send -a "qsl-capture" -i camera-photo "全屏截图已保存" "$out" 2>/dev/null || true
 else
-    coords="${GEOMETRY:-$(slurp || true)}"
-    [[ -z "$coords" ]] && exit 0
+    coords="${GEOMETRY:-}"
+    if [[ -z "$coords" ]]; then
+        coords="$(slurp || true)"
+        [[ -z "$coords" ]] && exit 0
+        sleep 0.03
+    fi
     out="$SHOT_DIR/Area_$(date +%Y%m%d_%H%M%S).png"
     grim -g "$coords" "$out"
     wl-copy --type image/png < "$out" 2>/dev/null || true

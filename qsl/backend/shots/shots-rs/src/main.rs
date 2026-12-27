@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const THUMB_MAX: u32 = 384;
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -672,8 +672,8 @@ fn cmd_capture_others(shot_id: &str, meta_path: &Path) -> i32 {
 
 fn cmd_capture_region(geometry: Option<&str>) -> i32 {
     let _ = fs::create_dir_all(tmp_dir());
-    let coords = match geometry {
-        Some(g) if !g.trim().is_empty() => g.trim().to_string(),
+    let (coords, slurp_done) = match geometry {
+        Some(g) if !g.trim().is_empty() => (g.trim().to_string(), None),
         _ => {
             let out = Command::new("slurp").output();
             match out {
@@ -683,7 +683,7 @@ fn cmd_capture_region(geometry: Option<&str>) -> i32 {
                         notify("截图已取消", "未选择截图区域");
                         return 0;
                     }
-                    s
+                    (s, Some(Instant::now()))
                 }
                 _ => {
                     notify("截图已取消", "未选择截图区域");
@@ -709,6 +709,14 @@ fn cmd_capture_region(geometry: Option<&str>) -> i32 {
     let shot_id = unique_shot_id(&conn, &format!("area_{}", stamp_str(ts)));
     let suffix = shot_id.strip_prefix("area_").unwrap_or(&shot_id);
     let path = month_dir.join(format!("Area_{}.png", suffix));
+
+    // 等合成器把 slurp 刚销毁的 selection 图层提交出下一帧，避免 1 帧竞态拍进 1px 选框边
+    if let Some(done) = slurp_done {
+        let wait = Duration::from_millis(30).saturating_sub(done.elapsed());
+        if !wait.is_zero() {
+            thread::sleep(wait);
+        }
+    }
 
     let st = Command::new("grim")
         .env("TMPDIR", tmp_dir())
