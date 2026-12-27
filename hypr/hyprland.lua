@@ -1,5 +1,4 @@
--- Hyprland 0.55 Lua configuration.
--- The old hyprland.conf is kept as a fallback while this migration is verified.
+-- Hyprland Lua 主配置：只负责按顺序加载 lua/ 下的子模块。
 
 require("lua.env")
 require("lua.nvidia")
