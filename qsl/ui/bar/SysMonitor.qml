@@ -39,9 +39,16 @@ Item {
     }
 
     Rectangle {
-        anchors.fill: parent
-        color: ThemeColors.background
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        height: 30
+        color: ThemeColors.night.surfaceSlot
+        border.width: 1
+        border.color: root.isHovered ? ThemeColors.night.borderAccent : ThemeColors.night.border
         radius: height / 2
+        Behavior on color { CAnim {} }
+        Behavior on border.color { CAnim {} }
     }
 
     RowLayout {

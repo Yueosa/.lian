@@ -51,8 +51,9 @@ Item {
         Session.restartShell()
     }
 
-    // 卡片底部的小状态块：图标 + 一句话
+    // 卡片底部的小状态块：圆角图标 + 一句话 + 1px 细腻边框
     component MiniStat: Rectangle {
+        id: miniStat
         property string glyph: ""
         property string text: ""
         property bool accent: false
@@ -60,26 +61,30 @@ Item {
         width: (parent.width - parent.spacing) / 2
         height: 32
         radius: Size.rounding.md
-        color: accent ? ThemeColors.primaryContainer : ThemeColors.surfaceContainerHighest
+        color: accent ? ThemeColors.night.accentSoft : ThemeColors.night.surfaceSlot
+        border.width: 1
+        border.color: accent ? ThemeColors.night.borderAccent : ThemeColors.night.border
+        Behavior on color { CAnim {} }
+        Behavior on border.color { CAnim {} }
 
         Row {
             anchors.centerIn: parent
-            spacing: 7
+            spacing: 6
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: parent.parent.glyph
-                color: parent.parent.accent ? ThemeColors.primaryContainerText : ThemeColors.textMuted
-                font.family: Size.fontMono
-                font.pixelSize: Size.iconSize.sm
+                text: miniStat.glyph
+                color: miniStat.accent ? ThemeColors.primary : ThemeColors.textMuted
+                font.family: Size.fontIcon
+                font.pixelSize: Size.iconSize.md
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: parent.parent.text
-                color: parent.parent.accent ? ThemeColors.primaryContainerText : ThemeColors.textMuted
+                text: miniStat.text
+                color: miniStat.accent ? ThemeColors.text : ThemeColors.textMuted
                 font.family: Size.fontSans
                 font.pixelSize: Size.fontSize.bodySmall
-                font.bold: parent.parent.accent
+                font.bold: miniStat.accent
             }
         }
     }
@@ -122,20 +127,23 @@ Item {
     Component.onCompleted: Sysmon.refreshBasics()
 
     component StatPill: Rectangle {
+        id: statPill
         property string text: ""
         property bool accent: false
         visible: text.length > 0
-        implicitWidth: pillText.implicitWidth + 16
+        implicitWidth: pillText.implicitWidth + 14
         implicitHeight: 20
         radius: height / 2
-        color: accent ? ThemeColors.primaryContainer : ThemeColors.surfaceContainerHighest
+        color: accent ? ThemeColors.night.accentSoft : ThemeColors.night.surfaceSlot
+        border.width: 1
+        border.color: accent ? ThemeColors.night.borderAccent : ThemeColors.night.border
 
         Text {
             id: pillText
             anchors.centerIn: parent
-            text: parent.text
-            color: parent.accent ? ThemeColors.primaryContainerText : ThemeColors.textMuted
-            font.family: Size.fontSans
+            text: statPill.text
+            color: statPill.accent ? ThemeColors.primary : ThemeColors.textMuted
+            font.family: Size.fontMono
             font.pixelSize: Size.fontSize.labelSmall
         }
     }
@@ -167,12 +175,11 @@ Item {
                 Layout.maximumHeight: 96
                 spacing: 10
 
-                Rectangle {
+                QslCard {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.preferredWidth: 3
-                    radius: Size.rounding.lg
-                    color: ThemeColors.surfaceContainerHigh
+                    hairline: true
                     opacity: stagger.shown(0) ? 1 : 0
                     transform: Translate {
                         y: stagger.shown(0) ? 0 : 12
@@ -238,6 +245,14 @@ Item {
                                 cached: true
                                 visible: avatarImg.status === Image.Ready
                             }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: width / 2
+                                color: "transparent"
+                                border.width: 1.5
+                                border.color: ThemeColors.night.borderAccent
+                            }
                         }
 
                         Column {
@@ -301,13 +316,16 @@ Item {
                         radius: height / 2
                         color: root.restartArmed
                             ? ThemeColors.withAlpha(ThemeColors.error, 0.9)
-                            : "transparent"
+                            : ThemeColors.night.surfaceSlot
                         border.width: root.restartArmed ? 0 : 1
-                        border.color: ThemeColors.withAlpha(ThemeColors.outlineVariant, 0.6)
+                        border.color: restartHover.containsMouse
+                            ? ThemeColors.night.borderAccent
+                            : ThemeColors.night.border
 
                         Behavior on width {
                             Anim { type: Anim.SpatialFast }
                         }
+                        Behavior on border.color { CAnim {} }
 
                         // 待确认态底色已经是实心红，不再叠
                         QslStateLayer {
@@ -320,10 +338,10 @@ Item {
                             anchors.fill: parent
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            text: root.restartArmed ? "确认重启" : "\uf021"
+                            text: root.restartArmed ? "确认重启" : "refresh"
                             color: root.restartArmed ? ThemeColors.primaryText : ThemeColors.textMuted
-                            font.family: root.restartArmed ? Size.fontSans : Size.fontMono
-                            font.pixelSize: Size.fontSize.bodySmall
+                            font.family: root.restartArmed ? Size.fontSans : Size.fontIcon
+                            font.pixelSize: root.restartArmed ? Size.fontSize.labelSmall : Size.iconSize.md
                         }
 
                         MouseArea {
@@ -344,14 +362,12 @@ Item {
                     }
                 }
 
-                // 时钟。日历那张只到"日"，看时间原先得抬头去看栏——本页缺的
-                // 就是这一块。秒不显示：秒针等于每秒一次重排，这页不值得
-                Rectangle {
+                // 时钟：双色冒号呼应锁屏与夜航语义
+                QslCard {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.preferredWidth: 2
-                    radius: Size.rounding.lg
-                    color: ThemeColors.surfaceContainerHigh
+                    hairline: true
                     opacity: stagger.shown(1) ? 1 : 0
                     transform: Translate {
                         y: stagger.shown(1) ? 0 : 12
@@ -361,15 +377,32 @@ Item {
 
                     Column {
                         anchors.centerIn: parent
-                        spacing: 2
+                        spacing: 3
 
-                        Text {
+                        Row {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: Time.hours + ":" + Time.minutes
-                            color: ThemeColors.backgroundText
-                            font.family: Size.fontMono
-                            font.pixelSize: Size.fontSize.displaySmall
-                            font.weight: Font.Black
+                            spacing: 2
+                            Text {
+                                text: Time.hours
+                                color: ThemeColors.backgroundText
+                                font.family: Size.fontMono
+                                font.pixelSize: Size.fontSize.displaySmall
+                                font.weight: Font.Black
+                            }
+                            Text {
+                                text: ":"
+                                color: ThemeColors.tertiary
+                                font.family: Size.fontMono
+                                font.pixelSize: Size.fontSize.displaySmall
+                                font.weight: Font.Black
+                            }
+                            Text {
+                                text: Time.minutes
+                                color: ThemeColors.backgroundText
+                                font.family: Size.fontMono
+                                font.pixelSize: Size.fontSize.displaySmall
+                                font.weight: Font.Black
+                            }
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -388,17 +421,13 @@ Item {
                 }
             }
 
-            // 天气横条。原来是顶条里的一张竖卡，宽度只有 192，"奚六街道,官渡区,
-            // 昆明市,云南省,中国"这种地名根本塞不进去，只能 elide 成一截乱码。
-            // 地名在天气页有完整的，这里不重复；空出来的位置给体感温度——
-            // 那是"要不要加件外套"的直接答案，比地名有用
-            Rectangle {
+            // 天气横条：悬停边框提亮，点按直达天气页
+            QslCard {
                 Layout.fillWidth: true
                 Layout.fillHeight: false
                 Layout.preferredHeight: 66
                 Layout.maximumHeight: 66
-                radius: Size.rounding.lg
-                color: ThemeColors.surfaceContainerHigh
+                hovered: weatherMa.containsMouse
                 opacity: stagger.shown(2) ? 1 : 0
                 transform: Translate {
                     y: stagger.shown(2) ? 0 : 12
@@ -466,7 +495,9 @@ Item {
                 }
 
                 MouseArea {
+                    id: weatherMa
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: Island.hubTabIndex = 3
                 }
@@ -474,11 +505,9 @@ Item {
                 Component.onCompleted: Weather.ensureDaemon()
             }
 
-            Rectangle {
+            QslCard {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: Size.rounding.lg
-                color: ThemeColors.surfaceContainerHigh
                 opacity: stagger.shown(3) ? 1 : 0
                 transform: Translate {
                     y: stagger.shown(3) ? 0 : 12
@@ -493,6 +522,18 @@ Item {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            Layout.preferredWidth: 3
+                            Layout.preferredHeight: 12
+                            radius: 1.5
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: ThemeColors.primary }
+                                GradientStop { position: 1.0; color: ThemeColors.tertiary }
+                            }
+                        }
+
                         Text {
                             text: "待办"
                             color: ThemeColors.backgroundText
@@ -501,13 +542,24 @@ Item {
                             font.bold: true
                         }
                         Item { Layout.fillWidth: true }
-                        Text {
-                            text: Todo.count > 0
-                                ? Todo.doneCount + " / " + Todo.count
-                                : "空"
-                            color: ThemeColors.textMuted
-                            font.family: Size.fontMono
-                            font.pixelSize: Size.fontSize.bodySmall
+                        Rectangle {
+                            implicitWidth: todoCountTxt.implicitWidth + 12
+                            implicitHeight: 20
+                            radius: Size.rounding.full
+                            color: ThemeColors.night.surfaceSlot
+                            border.width: 1
+                            border.color: ThemeColors.night.border
+
+                            Text {
+                                id: todoCountTxt
+                                anchors.centerIn: parent
+                                text: Todo.count > 0
+                                    ? Todo.doneCount + " / " + Todo.count
+                                    : "空"
+                                color: ThemeColors.textMuted
+                                font.family: Size.fontMono
+                                font.pixelSize: Size.fontSize.labelSmall
+                            }
                         }
                     }
 
@@ -515,7 +567,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 4
                         radius: 2
-                        color: ThemeColors.surfaceContainerHighest
+                        color: ThemeColors.night.surfaceSlot
                         visible: Todo.count > 0
 
                         Rectangle {
@@ -523,7 +575,11 @@ Item {
                                 ? Todo.doneCount / Todo.count : 0)
                             height: parent.height
                             radius: parent.radius
-                            color: ThemeColors.primary
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0; color: ThemeColors.primary }
+                                GradientStop { position: 1.0; color: ThemeColors.tertiary }
+                            }
                             Behavior on width {
                                 Anim {}
                             }
@@ -610,7 +666,7 @@ Item {
                         spacing: 8
 
                         MiniStat {
-                            glyph: "\uf0f3"
+                            glyph: Notification.dndEnabled ? "notifications_off" : "notifications"
                             accent: !Notification.dndEnabled && Notification.count > 0
                             text: Notification.dndEnabled
                                 ? "免打扰"
@@ -618,7 +674,7 @@ Item {
                                    : (Notification.count > 0 ? Notification.count + " 条" : "无通知"))
                         }
                         MiniStat {
-                            glyph: "\uf017"
+                            glyph: "alarm"
                             accent: Reminder.count > 0
                             text: Reminder.count > 0
                                 ? (Reminder.count > 1

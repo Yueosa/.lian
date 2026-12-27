@@ -4,7 +4,7 @@
 // 性能：无五页常驻；Tab 切换销毁旧页
 
 import QtQuick
-import QtQuick.Layouts
+import qs.Components
 import qs.data.state
 
 FocusScope {
@@ -169,78 +169,42 @@ FocusScope {
     }
 
     readonly property var tabMeta: [
-        { icon: "\uf009", title: "Overview" },
-        { icon: "\uf001", title: "Media" },
-        { icon: "\uf03e", title: "Wallpaper" },
-        { icon: "\uf185", title: "Weather" },
-        { icon: "\uf2d2", title: "Switcher" }
+        { id: "overview",  icon: "dashboard",        label: "概览" },
+        { id: "media",     icon: "music_note",       label: "媒体" },
+        { id: "wallpaper", icon: "wallpaper",        label: "壁纸" },
+        { id: "weather",   icon: "partly_cloudy_day", label: "天气" },
+        { id: "switcher",  icon: "layers",           label: "窗口" }
     ]
 
-    RowLayout {
+    Item {
         id: tabBar
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.topMargin: root.hubChromeTop
-        anchors.leftMargin: 10
-        anchors.rightMargin: 10
+        anchors.leftMargin: root.hubChromeSide
+        anchors.rightMargin: root.hubChromeSide
         height: Size.island.hubTabBarHeight
-        spacing: Size.island.hubTabSpacing
 
-        Repeater {
-            model: root.tabMeta
+        QslSegmented {
+            id: hubSegmented
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            barHeight: 40
+            fillWidth: true
+            items: root.tabMeta
+            currentIndex: root.currentIndex
+            onActivated: (idx) => { root.currentIndex = idx }
+        }
 
-            Item {
-                required property var modelData
-                required property int index
-                readonly property bool active: root.currentIndex === index
-
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-
-                Column {
-                    anchors.centerIn: parent
-                    spacing: Size.spacing.xs
-
-                    Text {
-                        text: modelData.icon
-                        font.family: Size.fontMono
-                        font.pixelSize: Size.iconSize.xxl
-                        color: active ? ThemeColors.backgroundText : ThemeColors.textMuted
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        Behavior on color { CAnim {} }
-                    }
-                    Text {
-                        text: modelData.title
-                        font.family: Size.fontDisplay
-                        font.pixelSize: Size.fontSize.bodyMedium
-                        font.bold: active
-                        color: active ? ThemeColors.backgroundText : ThemeColors.textMuted
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        Behavior on color { CAnim {} }
-                    }
-                }
-
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: active ? Size.island.hubTabIndicatorWidth : 0
-                    height: Size.island.hubTabIndicatorHeight
-                    radius: Size.island.hubTabIndicatorHeight / 2
-                    color: ThemeColors.backgroundText
-                    opacity: active ? 1 : 0
-                    Behavior on width {
-                        Anim {}
-                    }
-                    Behavior on opacity { Anim { type: Anim.Effects } }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.currentIndex = index
-                }
-            }
+        // 顶栏与内容区之间的 1px 淡发丝分隔线
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: ThemeColors.night.divider
         }
     }
 

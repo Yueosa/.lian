@@ -48,9 +48,16 @@ Item {
     }
 
     Rectangle {
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        height: 30
         radius: height / 2
-        color: ThemeColors.background
+        color: ThemeColors.night.surfaceSlot
+        border.width: 1
+        border.color: ThemeColors.night.border
+        Behavior on color { CAnim {} }
+        Behavior on border.color { CAnim {} }
     }
 
     RowLayout {
@@ -108,9 +115,7 @@ Item {
                             Anim { type: Anim.EnterFast }
                         }
 
-                        // 一个矩形讲完四个状态，靠宽度和同色系明暗区分：
-                        // 活动=primary、有窗=inversePrimary（同色相柔和一档，浅色主题不再刺眼发黑）、
-                        // 悬停=outlineVariant+轻放大、空=surfaceContainerHighest
+                        // 一个矩形讲完四个状态：活动态主副双色渐变胶囊、有窗柔和主色、悬停描边微放大、空槽弱显
                         Rectangle {
                             anchors.centerIn: parent
                             width: parent.width
@@ -124,8 +129,16 @@ Item {
                                     : (delegateRoot.isHovered
                                         ? ThemeColors.outlineVariant
                                         : ThemeColors.surfaceContainerHighest))
+                            gradient: delegateRoot.active ? activeWsGrad : null
                             Behavior on color { CAnim {} }
                             Behavior on scale { Anim { type: Anim.EffectsFast } }
+
+                            Gradient {
+                                id: activeWsGrad
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0; color: ThemeColors.primary }
+                                GradientStop { position: 1.0; color: ThemeColors.tertiary }
+                            }
                         }
 
                         MouseArea {
@@ -151,9 +164,14 @@ Item {
                 ? ThemeColors.tertiaryContainer
                 : (layoutChipMa.containsMouse
                     ? ThemeColors.surfaceContainerHighest
-                    : ThemeColors.surfaceContainerHigh)
+                    : ThemeColors.night.surface)
+            border.width: 1
+            border.color: root.isScrolling
+                ? ThemeColors.withAlpha(ThemeColors.tertiary, 0.45)
+                : (layoutChipMa.containsMouse ? ThemeColors.night.borderAccent : ThemeColors.night.border)
 
             Behavior on color { CAnim {} }
+            Behavior on border.color { CAnim {} }
 
             Row {
                 id: layoutChipRow

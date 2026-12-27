@@ -27,22 +27,30 @@ Item {
         width: parent.width
         height: 8
         radius: height / 2
-        color: ThemeColors.withAlpha(ThemeColors.text, 0.12)
+        color: ThemeColors.night.surfaceSlot
+        border.width: 1
+        border.color: ThemeColors.night.border
 
         Rectangle {
             height: parent.height
             width: parent.width * root.shown
             radius: parent.radius
-            color: ThemeColors.primary
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: ThemeColors.primary }
+                GradientStop { position: 1.0; color: ThemeColors.tertiary }
+            }
         }
     }
 
-    // 拇指（细条，对齐现 VolBar；以后可换成圆头）
+    // 精致圆角拇指（主色描边 + 明亮核心）
     Rectangle {
-        width: 4
-        height: 22
-        radius: 2
-        color: ThemeColors.text
+        width: 6
+        height: 20
+        radius: 3
+        color: ThemeColors.isLight ? ThemeColors.surfaceContainerLowest : ThemeColors.text
+        border.width: 1.5
+        border.color: ThemeColors.primary
         anchors.verticalCenter: parent.verticalCenter
         x: Math.max(0, Math.min(parent.width - width, parent.width * root.shown - width / 2))
     }

@@ -4,7 +4,10 @@
     "secondaryMinimal": true
   },
   "font": {
-    "sans": "ChillRoundF"
+    "sans": "ChillRoundF",
+    "display": "ChillRoundF",
+    "mono": "Fira Code",
+    "icon": "Material Symbols Rounded"
   },
   "_note": [
     "qsl 的用户偏好。这里只写你想改的键，缺的键走 data/state/Config.qml 里的",

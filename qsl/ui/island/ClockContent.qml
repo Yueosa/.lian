@@ -60,11 +60,11 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
         }
 
-        Text {
-            text: "|"
-            color: ThemeColors.outlineVariant
-            font.family: Size.fontSans
-            font.pixelSize: Size.fontSize.labelLarge
+        Rectangle {
+            width: 1
+            height: 14
+            radius: 1
+            color: ThemeColors.night.borderStrong
             anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -75,7 +75,7 @@ Item {
             RollingDigit { targetDigit: root.h1 }
             Text {
                 text: ":"
-                color: ThemeColors.backgroundText
+                color: ThemeColors.tertiary
                 font.family: Size.fontMono
                 font.pixelSize: root.digitFontSize
                 font.weight: Font.Black

@@ -14,11 +14,10 @@ import qs.Components
 import qs.data.state
 import qs.data.service
 
-Rectangle {
+QslCard {
     id: root
 
-    radius: Size.rounding.lg
-    color: ThemeColors.surfaceContainerHigh
+    hairline: true
 
     readonly property var monthNames: [
         "一月", "二月", "三月", "四月", "五月", "六月",
@@ -111,18 +110,21 @@ Rectangle {
         return d.getFullYear() === centerYear && (d.getMonth() + 1) === centerMonth
     }
 
-    // 圆形翻页钮，呼应格子里的圆
+    // 圆形翻页钮，圆角图标 + 1px 细腻边框
     component NavButton: Rectangle {
         id: nav
         property string glyph: ""
         signal tapped
 
-        Layout.preferredWidth: 36
-        Layout.preferredHeight: 36
+        Layout.preferredWidth: 34
+        Layout.preferredHeight: 34
         radius: width / 2
-        color: ThemeColors.surfaceContainerHighest
+        color: ThemeColors.night.surfaceSlot
+        border.width: 1
+        border.color: navMa.containsMouse ? ThemeColors.night.borderAccent : ThemeColors.night.border
         opacity: root.animating ? 0.5 : 1
         Behavior on color { CAnim {} }
+        Behavior on border.color { CAnim {} }
 
         QslStateLayer {
             source: navMa
@@ -138,9 +140,10 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             text: nav.glyph
-            color: ThemeColors.primary
-            font.family: Size.fontMono
-            font.pixelSize: Size.iconSize.md
+            color: navMa.containsMouse ? ThemeColors.primary : ThemeColors.textMuted
+            font.family: Size.fontIcon
+            font.pixelSize: Size.iconSize.lg
+            Behavior on color { CAnim {} }
         }
         MouseArea {
             id: navMa
@@ -442,17 +445,17 @@ Rectangle {
             // 只在离开当月时出现：平时它是废话，跨月时它是唯一的回程票
             NavButton {
                 visible: !root.onCurrentMonth
-                glyph: "\uf192"
+                glyph: "my_location"
                 onTapped: root.goToday()
             }
 
             NavButton {
-                glyph: "\uf053"
+                glyph: "chevron_left"
                 onTapped: root.navigate(-1)
             }
 
             NavButton {
-                glyph: "\uf054"
+                glyph: "chevron_right"
                 onTapped: root.navigate(1)
             }
         }
@@ -492,7 +495,7 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 1
-            color: ThemeColors.surfaceContainerHighest
+            color: ThemeColors.night.divider
         }
 
         Item {
@@ -515,7 +518,7 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 1
-            color: ThemeColors.surfaceContainerHighest
+            color: ThemeColors.night.divider
         }
 
         // 今日条：格子里塞不下的完整信息落在这儿。假期倒数是纯派生值，
@@ -544,22 +547,34 @@ Rectangle {
                 font.pixelSize: Size.fontSize.bodySmall
             }
 
-            Text {
+            Rectangle {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 readonly property var nh: Calendar.nextHoliday
                 visible: !!nh
-                text: {
-                    if (!nh)
-                        return ""
-                    if (nh.daysAway <= 0)
-                        return nh.name + "假期中"
-                    return "距 " + nh.name + " " + nh.daysAway + " 天"
+                implicitWidth: holidayTxt.implicitWidth + 14
+                implicitHeight: 22
+                radius: height / 2
+                color: ThemeColors.night.secondarySoft
+                border.width: 1
+                border.color: ThemeColors.withAlpha(ThemeColors.tertiary, 0.36)
+
+                Text {
+                    id: holidayTxt
+                    anchors.centerIn: parent
+                    readonly property var nh: parent.nh
+                    text: {
+                        if (!nh)
+                            return ""
+                        if (nh.daysAway <= 0)
+                            return nh.name + "假期中"
+                        return "距 " + nh.name + " " + nh.daysAway + " 天"
+                    }
+                    color: ThemeColors.tertiary
+                    font.family: Size.fontSans
+                    font.pixelSize: Size.fontSize.labelSmall
+                    font.bold: true
                 }
-                color: ThemeColors.primary
-                font.family: Size.fontSans
-                font.pixelSize: Size.fontSize.labelMedium
-                font.bold: true
             }
         }
     }

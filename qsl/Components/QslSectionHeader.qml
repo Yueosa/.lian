@@ -26,32 +26,68 @@ Item {
     property bool actionEnabled: true
     signal actionClicked()
 
+    // 底部 1px 淡分隔发丝线（对齐 YukiLog .panel > .head）
+    property bool divider: true
+
     default property alias trailingData: trailingRow.data
 
-    implicitHeight: Math.max(titleText.implicitHeight, trailingRow.implicitHeight)
+    readonly property int _rowH: Math.max(titleRow.implicitHeight, trailingRow.implicitHeight)
+    implicitHeight: _rowH + (root.divider ? 8 : 0)
 
-    Text {
-        id: titleText
+    Row {
+        id: titleRow
         anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        text: root.title
-        font.bold: true
-        font.pixelSize: Size.fontSize.labelMedium
-        color: root.titleColor
-        Behavior on color { CAnim {} }
+        y: Math.round((root._rowH - height) / 2)
+        spacing: 8
+
+        // 主副色微型竖标（低存在感，强化分区节奏）
+        Rectangle {
+            width: 3
+            height: 12
+            radius: 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: ThemeColors.primary }
+                GradientStop { position: 1.0; color: ThemeColors.tertiary }
+            }
+        }
+
+        Text {
+            id: titleText
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.title
+            font.family: Size.fontSans
+            font.bold: true
+            font.pixelSize: Size.fontSize.titleSmall
+            color: root.titleColor
+            Behavior on color { CAnim {} }
+        }
     }
 
     RowLayout {
         id: trailingRow
         anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
+        y: Math.round((root._rowH - height) / 2)
         spacing: Size.spacing.sm
 
-        Text {
+        // 等宽计数小胶囊（对齐 YukiLog .head .count）
+        Rectangle {
             visible: root.note !== ""
-            text: root.note
-            font.pixelSize: Size.fontSize.labelSmall
-            color: ThemeColors.textMuted
+            implicitWidth: noteTxt.implicitWidth + 12
+            implicitHeight: 20
+            radius: Size.rounding.full
+            color: ThemeColors.night.surfaceSlot
+            border.width: 1
+            border.color: ThemeColors.night.border
+
+            Text {
+                id: noteTxt
+                anchors.centerIn: parent
+                text: root.note
+                font.family: Size.fontMono
+                font.pixelSize: Size.fontSize.labelSmall
+                color: ThemeColors.textMuted
+            }
         }
 
         // 文字动作：图标 + 标签，整块可点
@@ -61,7 +97,12 @@ Item {
             implicitHeight: 24
             radius: Size.rounding.full
             opacity: root.actionEnabled ? 1 : 0.4
-            color: "transparent"
+            color: ThemeColors.night.surfaceSlot
+            border.width: 1
+            border.color: actionMa.containsMouse
+                ? ThemeColors.night.borderAccent
+                : ThemeColors.night.border
+            Behavior on border.color { CAnim {} }
 
             QslStateLayer {
                 source: actionMa
@@ -80,7 +121,8 @@ Item {
                     text: root.actionIcon
                     font.family: Size.fontIcon
                     font.pixelSize: Size.iconSize.sm
-                    color: ThemeColors.textMuted
+                    color: actionMa.containsMouse ? ThemeColors.primary : ThemeColors.textMuted
+                    Behavior on color { CAnim {} }
 
                     // 装饰性/刷新动画，不走令牌（plan.md 白名单）
                     RotationAnimator on rotation {
@@ -94,8 +136,10 @@ Item {
 
                 Text {
                     text: root.action
+                    font.family: Size.fontSans
                     font.pixelSize: Size.fontSize.labelSmall
-                    color: ThemeColors.textMuted
+                    color: actionMa.containsMouse ? ThemeColors.primary : ThemeColors.textMuted
+                    Behavior on color { CAnim {} }
                 }
             }
 
@@ -108,5 +152,14 @@ Item {
                 onClicked: root.actionClicked()
             }
         }
+    }
+
+    Rectangle {
+        visible: root.divider
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 1
+        color: ThemeColors.night.divider
     }
 }

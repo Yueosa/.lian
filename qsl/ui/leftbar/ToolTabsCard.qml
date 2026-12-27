@@ -24,6 +24,19 @@ Item {
     // 不叫 state：Item 自带同名属性（状态机当前态），避免遮蔽
     property QtObject sharedState
 
+    readonly property var toolItems: [
+        { id: "time",   label: "时间",   icon: "schedule" },
+        { id: "calc",   label: "计算器", icon: "calculate" },
+        { id: "remind", label: "提醒",   icon: "alarm" }
+    ]
+
+    readonly property int activeIndex: {
+        const g = root.sharedState ? String(root.sharedState.groupId || "time") : "time"
+        if (g === "calc") return 1
+        if (g === "remind") return 2
+        return 0
+    }
+
     ColumnLayout {
         id: mainCol
         anchors.top: parent.top
@@ -34,40 +47,21 @@ Item {
         anchors.rightMargin: 16
         spacing: Size.spacing.md
 
-        RowLayout {
+        QslSectionHeader {
             Layout.fillWidth: true
-            Text {
-                text: "工具"
-                color: ThemeColors.text
-                font.pixelSize: Size.fontSize.titleMedium
-                font.bold: true
-            }
-            Item { Layout.fillWidth: true }
+            title: "工具"
+            note: "3 项"
         }
 
-        Row {
-            spacing: Size.spacing.xs
-
-            QslChip {
-                text: "时间"
-                icon: "schedule"
-                chipHeight: 32
-                selected: root.sharedState.groupId === "time"
-                onClicked: root.sharedState.groupId = "time"
-            }
-            QslChip {
-                text: "计算器"
-                icon: "calculate"
-                chipHeight: 32
-                selected: root.sharedState.groupId === "calc"
-                onClicked: root.sharedState.groupId = "calc"
-            }
-            QslChip {
-                text: "提醒"
-                icon: "alarm"
-                chipHeight: 32
-                selected: root.sharedState.groupId === "remind"
-                onClicked: root.sharedState.groupId = "remind"
+        QslSegmented {
+            Layout.fillWidth: true
+            barHeight: 38
+            fillWidth: true
+            items: root.toolItems
+            currentIndex: root.activeIndex
+            onActivated: (idx, itemId) => {
+                if (root.sharedState && itemId.length > 0)
+                    root.sharedState.groupId = itemId
             }
         }
     }

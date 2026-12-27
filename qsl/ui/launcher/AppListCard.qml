@@ -113,8 +113,40 @@ Item {
         preferredHighlightEnd: height - (root.sharedState ? root.sharedState.itemHeight : 56)
         highlightMoveDuration: Size.anim.durFast
         highlight: Rectangle {
-            color: ThemeColors.primary
-            radius: Size.rounding.md
+            color: ThemeColors.primaryContainer
+            border.width: 1
+            border.color: ThemeColors.night.borderAccent
+            radius: Size.rounding.lg
+
+            // 左侧主副双色竖向指示条（对齐 YukiLog 动态选中态蓝粉竖条）
+            Rectangle {
+                anchors.left: parent.left
+                anchors.leftMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                width: 3
+                height: Math.round(parent.height * 0.44)
+                radius: 1.5
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: ThemeColors.primary }
+                    GradientStop { position: 1.0; color: ThemeColors.tertiary }
+                }
+            }
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.topMargin: 1
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.max(0, parent.width * 0.56)
+                height: 1
+                opacity: 0.72
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0;  color: Qt.rgba(1, 1, 1, 0) }
+                    GradientStop { position: 0.34; color: ThemeColors.night.hairlineStart }
+                    GradientStop { position: 0.66; color: ThemeColors.night.hairlineEnd }
+                    GradientStop { position: 1.0;  color: Qt.rgba(1, 1, 1, 0) }
+                }
+            }
         }
 
         // **只留 displaced，不要 add / remove**：那两条动的是透明度，而搜索时每敲
@@ -274,7 +306,7 @@ Item {
                             text: appRow.app.materialGlyph || "apps"
                             font.family: Size.fontIcon
                             font.pixelSize: Size.iconSize.xl
-                            color: appRow.current ? ThemeColors.primaryText : ThemeColors.text
+                            color: appRow.current ? ThemeColors.primaryContainerText : ThemeColors.text
                         }
                     }
 
@@ -287,7 +319,8 @@ Item {
                         text: appRow.s.styledName(appRow.app.name || "", appRow.s.query)
                         textFormat: Text.StyledText
                         elide: Text.ElideRight
-                        color: appRow.current ? ThemeColors.primaryText : ThemeColors.text
+                        color: appRow.current ? ThemeColors.primaryContainerText : ThemeColors.text
+                        font.family: Size.fontSans
                         font.pixelSize: Size.fontSize.titleLarge
                     }
                 }

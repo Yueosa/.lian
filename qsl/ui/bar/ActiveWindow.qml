@@ -74,9 +74,16 @@ Item {
     }
 
     Rectangle {
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        height: 30
         radius: height / 2
-        color: ThemeColors.background
+        color: ThemeColors.night.surfaceSlot
+        border.width: 1
+        border.color: ThemeColors.night.border
+        Behavior on color { CAnim {} }
+        Behavior on border.color { CAnim {} }
     }
 
     RowLayout {
@@ -84,11 +91,11 @@ Item {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
         anchors.leftMargin: root.hPad
-        spacing: Size.spacing.md
+        spacing: Size.spacing.sm
 
         Text {
             text: ""
-            color: ThemeColors.primary
+            color: ThemeColors.tertiary
             font.family: Size.fontMono
             font.pixelSize: Size.fontSize.labelLarge
             Layout.alignment: Qt.AlignVCenter
@@ -96,9 +103,10 @@ Item {
 
         Text {
             text: root.activeTitle
-            color: ThemeColors.primary
-            font.family: Size.fontMono
-            font.pixelSize: Size.fontSize.bodyMedium
+            color: ThemeColors.text
+            font.family: Size.fontSans
+            font.pixelSize: Size.fontSize.bodySmall
+            font.weight: Font.Medium
             Layout.maximumWidth: root.titleMax
             Layout.alignment: Qt.AlignVCenter
             elide: Text.ElideRight

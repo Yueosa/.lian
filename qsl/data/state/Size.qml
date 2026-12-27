@@ -165,8 +165,8 @@ Singleton {
         // 数量不是 6 的倍数 Qt 会静默丢弃整条曲线（退化成线性），不许简写。
         // spatial 只有一条：与 hypr/lua/appearance.lua 的 spatial 同族，
         // 全 shell 位移/尺寸共用，时长由 dur 档控制。
-        // 调口味：第二个 y 值 = 弹性强度（1.21 是 hypr 档，1.67 是 M3 上限）
-        readonly property var curveSpatial:     [0.38, 1.40, 0.22, 1.00, 1.00, 1.00]  // 位移/尺寸
+        // 调口味：第二个 y 值 = 弹性强度（1.20 对齐 YukiLog 流体阻尼，收尾利落不晃）
+        readonly property var curveSpatial:     [0.26, 1.20, 0.22, 1.00, 1.00, 1.00]  // 位移/尺寸
         readonly property var curveEffects:     [0.34, 0.80, 0.34, 1.00, 1.00, 1.00]  // 透明度/颜色 默认
         readonly property var curveEffectsSlow: [0.34, 0.88, 0.34, 1.00, 1.00, 1.00]  // 透明度/颜色 慢速
         readonly property var curveAccel:       [0.30, 0.00, 0.80, 0.15, 1.00, 1.00]  // 离场加速
@@ -243,9 +243,8 @@ Singleton {
         readonly property int reminderW: 440
         readonly property int reminderH: 88
 
-        // 图标 24 + 4 + 标签 14 ≈ 55，加指示条一共 64。原来 80 是白留的，
-        // 而它是唯一一个五页都要交的税：省下的 16 每页都拿得到
-        readonly property int hubTabBarHeight: 64
+        // 分段胶囊顶栏（42px 弹簧胶囊 + 6px 底留白与分隔线 = 48px）
+        readonly property int hubTabBarHeight: 48
         readonly property int hubContentGap: 10
         readonly property int hubTabSpacing: 15
         readonly property int hubTabIndicatorWidth: 40

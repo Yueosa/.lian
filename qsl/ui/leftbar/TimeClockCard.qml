@@ -7,6 +7,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
+import qs.Components
 import qs.data.service
 import qs.data.state
 
@@ -163,24 +164,46 @@ Item {
                 }
             }
 
+            // 内圈淡副色星轨环（呼应夜航双色质感，无常驻动画）
+            Shape {
+                anchors.fill: parent
+                antialiasing: true
+                ShapePath {
+                    strokeColor: ThemeColors.withAlpha(ThemeColors.tertiary, 0.22)
+                    strokeWidth: 2
+                    fillColor: "transparent"
+                    capStyle: ShapePath.FlatCap
+                    startX: 100
+                    startY: 26
+                    PathAngleArc {
+                        centerX: 100
+                        centerY: 100
+                        radiusX: 74
+                        radiusY: 74
+                        startAngle: -90
+                        sweepAngle: 360
+                    }
+                }
+            }
+
             Column {
                 anchors.centerIn: parent
                 spacing: 2
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.hhmm(root.now)
-                    font.family: Size.fontDisplay
+                    font.family: Size.fontMono
                     font.pixelSize: 38
-                    font.weight: Font.Light
+                    font.weight: Font.Bold
                     color: ThemeColors.text
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Math.floor(clockBox.progress * 100) + "% of today"
-                    font.family: Size.fontSans
+                    font.family: Size.fontMono
                     font.pixelSize: Size.fontSize.labelSmall
-                    color: ThemeColors.textMuted
-                    opacity: 0.7
+                    color: ThemeColors.tertiary
+                    opacity: 0.85
                 }
             }
         }
@@ -229,15 +252,12 @@ Item {
             opacity: 0.85
         }
 
-        Rectangle {
+        QslCard {
             Layout.fillWidth: true
             // 固定高度：一言是 XHR 异步加载，高度随内容变会让整卡突然长高
             Layout.preferredHeight: 88
-            radius: Size.rounding.lg
-            color: ThemeColors.surfaceContainerLow
-            border.color: ThemeColors.withAlpha(ThemeColors.outlineVariant, Style.border.opacity)
-            border.width: Style.border.width
-            // 实色卡面，对齐 Hub 层次（内容内层 surface，非容器背景）
+            hairline: true
+            hovered: yiyanMa.containsMouse
 
             ColumnLayout {
                 id: yiyanCol
@@ -266,12 +286,13 @@ Item {
                     horizontalAlignment: Text.AlignRight
                     font.family: Size.fontSans
                     font.pixelSize: Size.fontSize.labelSmall
-                    color: ThemeColors.textMuted
-                    opacity: 0.85
+                    color: ThemeColors.tertiary
+                    opacity: 0.88
                 }
             }
 
             MouseArea {
+                id: yiyanMa
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true

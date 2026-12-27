@@ -30,8 +30,13 @@ Rectangle {
     // 叠在上面，所以这里只管"静息长什么样"
     color: root.filled
         ? ThemeColors.withAlpha(root.accent, root.enabled ? ThemeColors.state.selected : 0.12)
-        : "transparent"
+        : ThemeColors.night.surfaceSlot
+    border.width: 1
+    border.color: root.filled
+        ? ThemeColors.withAlpha(root.accent, 0.36)
+        : (ma.containsMouse ? ThemeColors.withAlpha(root.accent, 0.42) : ThemeColors.night.border)
     Behavior on color { CAnim {} }
+    Behavior on border.color { CAnim {} }
 
     QslStateLayer {
         source: ma

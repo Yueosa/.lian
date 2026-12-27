@@ -255,6 +255,36 @@ Singleton {
     property color text: root.surfaceText
     property color textMuted: root.surfaceVariantText
 
+    // ---- 夜航琉璃语义层（对齐 YukiLog tokens.css + arcade-dark.css，自动适配明/暗壁纸）----
+    // 零 FastBlur：以「明度阶梯 + 1px 细腻描边 + 主副双色发丝高光」建立层次与通透感。
+    readonly property bool isLight:
+        (0.2126 * root.background.r + 0.7152 * root.background.g + 0.0722 * root.background.b) > 0.5
+
+    readonly property QtObject night: QtObject {
+        // 内嵌卡片表面（高出外框底色一阶，清晰分离不发灰）
+        readonly property color surface: root.isLight
+            ? root.surfaceContainerLowest
+            : root.surfaceContainerLow
+        // 次级表面（卡内子块、信息格）
+        readonly property color surfaceRaised: root.isLight
+            ? root.surfaceContainerLow
+            : root.surfaceContainer
+        // 凹槽轨道（分段胶囊底槽、顶栏药丸、搜索框内底）
+        readonly property color surfaceSlot: root.isLight
+            ? root.surfaceContainer
+            : root.surfaceContainerLowest
+        // 1px 细腻边框（对应 --yk-color-border / border-strong / hover accent）
+        readonly property color border: root.withAlpha(root.outlineVariant, root.isLight ? 0.56 : 0.34)
+        readonly property color borderStrong: root.withAlpha(root.outlineVariant, root.isLight ? 0.80 : 0.58)
+        readonly property color borderAccent: root.withAlpha(root.primary, root.isLight ? 0.52 : 0.44)
+        // 主副双色发丝高光与柔光（对应 YukiLog 冰蓝 + 樱粉双色张力）
+        readonly property color hairlineStart: root.withAlpha(root.primary, root.isLight ? 0.48 : 0.62)
+        readonly property color hairlineEnd: root.withAlpha(root.tertiary, root.isLight ? 0.44 : 0.54)
+        readonly property color divider: root.withAlpha(root.outlineVariant, root.isLight ? 0.42 : 0.24)
+        readonly property color accentSoft: root.withAlpha(root.primary, root.isLight ? 0.13 : 0.16)
+        readonly property color secondarySoft: root.withAlpha(root.tertiary, root.isLight ? 0.14 : 0.16)
+    }
+
     // ---- 状态层透明度（M3 state layer，第 9 轮定案）----
     //
     // 「鼠标在上面」「正按着」这类反馈，M3 的做法是在原色上盖一层同色半透明，
