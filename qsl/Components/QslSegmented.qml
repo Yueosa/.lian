@@ -23,9 +23,6 @@ Rectangle {
     readonly property int _count: Array.isArray(items) ? items.length : 0
     readonly property int _safeIdx: (_count > 0 && currentIndex >= 0 && currentIndex < _count)
         ? currentIndex : 0
-    property bool _thumbReady: false
-
-    Component.onCompleted: Qt.callLater(() => { root._thumbReady = true })
 
     implicitHeight: root.barHeight
     implicitWidth: segRow.implicitWidth + root._pad * 2
@@ -43,13 +40,24 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: root._pad
 
-        readonly property Item activeCell: (segRep.count > root._safeIdx)
-            ? segRep.itemAt(root._safeIdx) : null
+        // Repeater.itemAt() 不是 NOTIFY 属性；用 repRev 在 itemAdded/Removed 时强制重算，
+        // 避免异步 Loader 首帧 activeCell 卡在 null 导致默认项滑块不显示。
+        property int repRev: 0
+        property bool thumbReady: false
+        readonly property Item activeCell: {
+            void repRev
+            return (segRep.count > root._safeIdx) ? segRep.itemAt(root._safeIdx) : null
+        }
+        readonly property bool hasThumbGeom: activeCell !== null && activeCell.width > 0
+        onHasThumbGeomChanged: {
+            if (hasThumbGeom && !thumbReady)
+                Qt.callLater(() => { track.thumbReady = true })
+        }
 
         // 弹簧高亮滑块（yk-pill-thumb）
         Rectangle {
             id: thumb
-            visible: root._count > 0 && track.activeCell !== null
+            visible: root._count > 0 && track.hasThumbGeom
             x: track.activeCell ? track.activeCell.x : 0
             y: 0
             width: track.activeCell ? track.activeCell.width : 0
@@ -59,8 +67,8 @@ Rectangle {
             border.width: 1
             border.color: ThemeColors.night.borderAccent
 
-            Behavior on x { enabled: root._thumbReady; Anim { type: Anim.SpatialFast } }
-            Behavior on width { enabled: root._thumbReady; Anim { type: Anim.SpatialFast } }
+            Behavior on x { enabled: track.thumbReady; Anim { type: Anim.SpatialFast } }
+            Behavior on width { enabled: track.thumbReady; Anim { type: Anim.SpatialFast } }
             Behavior on color { CAnim {} }
             Behavior on border.color { CAnim {} }
 
@@ -91,6 +99,9 @@ Rectangle {
             Repeater {
                 id: segRep
                 model: root.items
+                onItemAdded: track.repRev += 1
+                onItemRemoved: track.repRev += 1
+                Component.onCompleted: track.repRev += 1
 
                 Item {
                     id: cell
@@ -157,10 +168,8 @@ Rectangle {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.currentIndex = cell.index
-                            root.activated(cell.index, cell.itemId)
-                        }
+                        // 单向数据流：只发信号不强写 currentIndex，避免打断调用方的声明式绑定
+                        onClicked: root.activated(cell.index, cell.itemId)
                     }
                 }
             }
