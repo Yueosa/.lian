@@ -1,7 +1,8 @@
 " Sakurine Theme: {{{
 "
-" Based on Dracula, customized for sakurine palette.
-" MIT license.
+" Based on dracula/vim (https://github.com/dracula/vim),
+" customized for the sakurine palette.
+" MIT License — Copyright (c) 2016 Dracula Theme; see ../LICENSE.
 "
 " }}}}
 

@@ -1,3 +1,7 @@
+" Sakurine palette
+" Structure based on dracula/vim (https://github.com/dracula/vim), colors replaced.
+" MIT License — Copyright (c) 2016 Dracula Theme; see ../LICENSE.
+
 " Palette: {{{
 
 let g:sakurine#palette           = {}

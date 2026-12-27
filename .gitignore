@@ -44,13 +44,15 @@ fcitx5/rime/custom_phrase.txt
 # 改主题、动一下设置类程序就变），入库只会一直脏在 git status 上
 /gtk-3.0/settings.ini
 /gtk-4.0/settings.ini
-shell/
+
+# 本地 shell 片段（不公开）
+/shell/
 
 # 我的博客文章
 /yukilog
 
 # 临时目录
-tmp/
+/tmp/
 
 
 # 本地 Pokémon 服务

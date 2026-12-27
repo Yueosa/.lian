@@ -32,7 +32,8 @@ local terminal = "kitty"
 local fileManager = "thunar"
 local browser = "google-chrome-stable"
 
-local scriptDir = "/home/Sakurine/.local/bin"
+-- exec_cmd 经 /bin/sh -c 执行，$HOME 在按键触发时由 shell 展开
+local scriptDir = "$HOME/.local/bin"
 local workspaceTool = scriptDir .. "/qshell/workspaces"
 
 
