@@ -1,0 +1,117 @@
+#!/bin/bash
+set -e
+
+usage() {
+	echo "usage: apu -v <version> [--dry-run]"
+	exit 0
+}
+
+VERSION=""
+DRY_RUN=false
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		-v)
+			VERSION="$2"
+			shift 2
+			;;
+		--dry-run)
+			DRY_RUN=true
+			shift
+			;;
+		-h|--help)
+			usage
+			;;
+		*)
+			echo "Unknown option: $1"
+			usage
+			;;
+	esac
+done
+
+[ -z "$VERSION" ] && usage
+
+find_pkgbuild_dir() {
+	local dir="$PWD"
+	while [ "$dir" != "/" ]; do
+		if [ -f "$dir/PKGBUILD" ]; then
+			echo "$dir"
+			return
+		fi
+		dir="$(dirname "$dir")"
+	done
+	echo "ERROR: PKGBUILD not found." >&2
+	exit 1
+}
+
+
+clean_old_sources() {
+	local keep=("PKGBUILD" ".SRCINFO" ".git" ".gitignore")
+	for f in * .*; do
+		[[ "$f" == "." || "$f" == ".." ]] && continue
+		local skip=false
+		for k in "${keep[@]}"; do
+			[[ "$f" == "$k" ]] && skip=true && break
+		done
+		if ! $skip; then
+			echo "🗑️  Removing old file: $f"
+			rm -rf "$f"
+		fi
+	done
+}
+
+PKGDIR="$(find_pkgbuild_dir)"
+cd "$PKGDIR"
+
+# source PKGBUILD in a subshell to safely extract variables
+PKGNAME="$(bash -c 'source ./PKGBUILD 2>/dev/null; echo "${pkgname[0]:-$pkgname}"')"
+OLDVER="$(bash -c 'source ./PKGBUILD 2>/dev/null; echo "$pkgver"')"
+SOURCE="$(grep '^source=' PKGBUILD)"
+
+print_center() {
+	local text="$1"
+	local width=79
+	local len=${#text}
+	local pad=$(( (width - len) / 2 ))
+	(( pad < 0 )) && pad=0
+	printf "%*s%s%*s\n" "$pad" "" "$text" "$pad" "" | tr ' ' '='
+}
+
+print_center " 🌸 AUR Push Preview "
+echo "📦 Package : $PKGNAME"
+echo "🔢 Old ver : $OLDVER"
+echo "🆕 New ver : $VERSION"
+echo "🔗 Source  : $SOURCE"
+echo "🧪 DryRun  : $DRY_RUN"
+echo
+
+if $DRY_RUN; then
+	echo "🫧 Dry-run mode: nothing will be changed."
+	exit 0
+fi
+
+read -rp "👉 Continue pushing to AUR? [y/N]: " CONFIRM
+[[ "$CONFIRM" =~ ^[Yy]$ ]] || { echo "💤 Aborted."; exit 0; }
+
+print_center " ✨ Updating PKGBUILD "
+sed -i "s/^pkgver=.*/pkgver=$VERSION/" PKGBUILD
+sed -i "s/^pkgrel=.*/pkgrel=1/" PKGBUILD
+
+print_center " 🧹 Cleaning old source files "
+clean_old_sources
+
+print_center " 🧾 Running updpkgsums "
+updpkgsums
+
+print_center " 📄 Generating .SRCINFO "
+makepkg --printsrcinfo > .SRCINFO
+
+print_center " 📦 Git Commit "
+git add PKGBUILD .SRCINFO
+git commit -m "update ${PKGNAME} v$VERSION"
+
+print_center " 🚀 Push to AUR "
+BRANCH="$(git symbolic-ref --short HEAD)"
+git push origin "$BRANCH"
+
+print_center " 🎉 Done! ${PKGNAME} v$VERSION is live 💕 "

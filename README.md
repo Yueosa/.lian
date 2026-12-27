@@ -62,9 +62,10 @@ ln -s ~/.lian/kitty ~/.config/kitty
 | `fastfetch/` | `~/.config/fastfetch` | 系统信息展示 |
 | `btop/` | `~/.config/btop` | 系统监控 |
 | `git/ignore` | `~/.config/git/ignore` | 全局 gitignore |
+| `pacman/makepkg.conf` | `~/.config/pacman/makepkg.conf` | `makepkg` HTTP/HTTPS 断点续传配置（配合 `bin/makepkg-curl-resume`） |
 | `lianwall/hooks.toml` | `~/.config/lianwall/hooks.toml` | 壁纸引擎钩子 |
 | `bin/` | `~/.local/bin/` | 小工具与跳板脚本，见 [bin/README.md](bin/README.md) |
-| `applications/` | `~/.local/share/applications/` | 自定义 `.desktop` 入口 |
+| `applications/` | `~/.local/share/applications/` | 自定义与覆写的 `.desktop` 入口（`dsh` / `qq` / `steam`） |
 | `sddm/themes/` | `/usr/share/sddm/themes/`（复制） | 登录界面主题，见 [sddm/README.md](sddm/README.md) |
 | `image/` | — | README 截图与图标素材，不部署 |
 | `docs/` | — | 归档文档 |

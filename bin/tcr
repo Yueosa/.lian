@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# ============================================
+# 🕰️ tcr - Timeshift Cute Restore
+# 作者：小恋
+# 功能：
+#   1. 创建一个新的 Timeshift 快照
+#   2. 将 `timeshift --list` 输出重定向到 /tmp
+#   3. 从临时文件中解析快照列表
+#   4. 若快照数量超出上限，删除最旧的快照
+# ============================================
+
+set -euo pipefail
+
+# -------- 配置区 --------
+
+# 最多保留多少个快照
+MAX_KEEP=3
+
+# 临时文件路径
+TMP_LIST="/tmp/timeshift_list.txt"
+
+# -------- 1️⃣ 创建新快照 --------
+
+echo "🕰️  正在创建新的 Timeshift 快照，请稍等一下下……"
+
+sudo timeshift --create --comments "tcr 脚本自动备份" --tags O
+
+echo "✨ 快照创建完成啦！"
+echo
+
+# -------- 2️⃣ 生成快照列表（重定向到 /tmp） --------
+
+echo "📖 正在读取已有的快照记录……"
+
+sudo timeshift --list > "$TMP_LIST"
+
+# -------- 3️⃣ 解析临时文件，提取快照名 --------
+# 目标解析内容类似：
+#
+# Num     Name                 Tags  Description
+# ------------------------------------------------------------------------------
+# 0    >  2026-01-31_22-34-37  O     xxxx
+# 1    >  2026-01-31_22-34-43  O     xxxx
+#
+# 只提取 Name 这一列（第三列）
+
+mapfile -t SNAPSHOTS < <(
+  awk '
+    # 碰到分隔线，开始/结束解析表格
+    /^-+$/ { table = !table; next }
+
+    # 在表格区域内，且第一列是数字（Num）
+    table && $1 ~ /^[0-9]+$/ {
+      print $3
+    }
+  ' "$TMP_LIST"
+)
+
+SNAPSHOT_COUNT="${#SNAPSHOTS[@]}"
+
+echo "🐾 当前一共有 $SNAPSHOT_COUNT 个快照～"
+echo
+
+# -------- 4️⃣ 检查是否需要删除旧快照 --------
+
+if (( SNAPSHOT_COUNT > MAX_KEEP )); then
+  DELETE_COUNT=$(( SNAPSHOT_COUNT - MAX_KEEP ))
+
+  echo "🧹 快照数量已超出阈值……"
+  echo "🐱 自动清理最旧的 $DELETE_COUNT 个"
+  echo
+
+  for (( i=0; i<DELETE_COUNT; i++ )); do
+    OLD_SNAPSHOT="${SNAPSHOTS[i]}"
+    echo "❌ 正在删除快照：$OLD_SNAPSHOT"
+    sudo timeshift --delete --snapshot "$OLD_SNAPSHOT"
+    echo
+  done
+
+  echo "🌸 清理完成啦！"
+else
+  echo "🌼 快照数量刚刚好，不需要清理喔～"
+fi
+

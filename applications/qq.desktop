@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=QQ
+Exec=env PULSE_LATENCY_MSEC=30 GTK_IM_MODULE=fcitx linuxqq -ozone-platform=x11 %U
+# Exec=linuxqq --enable-features=UseOzonePlatform --ozone-platform=wayland --enable-wayland-ime %U
+Terminal=false
+Type=Application
+Icon=qq
+StartupWMClass=QQ
+Categories=Network;
+Comment=QQ
+

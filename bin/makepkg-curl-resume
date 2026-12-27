@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Retry interrupted makepkg downloads, resuming from the current file size."""
+import subprocess
+import sys
+import time
+
+if len(sys.argv) != 3:
+    sys.exit('usage: makepkg-curl-resume OUTPUT URL')
+
+output, url = sys.argv[1:]
+try:
+    for attempt in range(1, 13):
+        result = subprocess.run([
+            '/usr/bin/curl', '-q', '--globoff', '--fail', '--location',
+            '--connect-timeout', '20', '--speed-limit', '1024',
+            '--speed-time', '60', '--continue-at', '-', '--output', output, url,
+        ])
+        if result.returncode == 0:
+            sys.exit(0)
+        if result.returncode not in (5, 6, 7, 18, 28, 35, 52, 55, 56, 92) or attempt == 12:
+            sys.exit(result.returncode)
+        print(f'下载中断（curl {result.returncode}），3 秒后从已有进度续传 '
+              f'[{attempt}/12]，按 Ctrl+C 可停止。', file=sys.stderr, flush=True)
+        time.sleep(3)
+except KeyboardInterrupt:
+    sys.exit(130)
