@@ -133,3 +133,28 @@ on = "wallpaper_changed"
 # 走仓库内 qsl 脚本（不依赖 ~/.config/quickshell 软链目标）
 command = "bash \"$HOME/.lian/qsl/scripts/update_theme_from_wallpaper.sh\" \"$LIANWALL_PATH\""
 enabled = true
+
+# 锁屏各屏动态/轮播媒体快照：由 lianwall 事件直接原子落盘 ~/.cache/qsl/lock_media.json，
+# Quickshell 侧仅用 FileView 被动读取（按 SUPER+L 彻底 0 fork / 0 子进程）
+[[hook]]
+name = "quickshell-lock-cache-wallpaper"
+on = "wallpaper_changed"
+output = "*"
+command = "python3 \"$HOME/.lian/qsl/scripts/lianwall_space.py\" --write-lock-cache"
+timeout = 15
+enabled = true
+
+[[hook]]
+name = "quickshell-lock-cache-mode"
+on = "mode_changed"
+output = "*"
+command = "python3 \"$HOME/.lian/qsl/scripts/lianwall_space.py\" --write-lock-cache"
+timeout = 15
+enabled = true
+
+[[hook]]
+name = "quickshell-lock-cache-space"
+on = "space_updated"
+command = "python3 \"$HOME/.lian/qsl/scripts/lianwall_space.py\" --write-lock-cache"
+timeout = 15
+enabled = true

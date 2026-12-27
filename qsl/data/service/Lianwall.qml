@@ -36,16 +36,50 @@ Singleton {
     property int screenHeight: 0
 
     property var items: []
-    // 多屏锁屏各屏专属预览图：{ "<outputName>": "/abs/path.jpg" }，仅锁屏时按需刷新
+    // 多屏锁屏各屏专属媒体（由 lianwall hooks 落盘 ~/.cache/qsl/lock_media.json，
+    // 本服务仅以 FileView 被动读取，按 SUPER+L 时 0 fork / 0 子进程）：
+    //   lockPreviews: { "<output>": "/abs/hd-image-or-video-frame" }
+    //   lockVideos:   { "<output>": "/abs/video.mp4" }（仅视频壁纸屏存在）
+    //   lockSlides:   { "<output>": ["/abs/cur.jpg", ...] }（仅静态壁纸屏同方向轮播池）
+    readonly property string lockCachePath:
+        Quickshell.env("HOME") + "/.cache/qsl/lock_media.json"
     property var lockPreviews: ({})
+    property var lockVideos: ({})
+    property var lockSlides: ({})
+    property string _lockSig: ""
+
+    function _applyLockCacheText(raw) {
+        try {
+            const text = String(raw || "").trim()
+            if (!text.length || text === root._lockSig)
+                return
+            const parsed = JSON.parse(text)
+            root._lockSig = text
+            if (parsed && parsed.previews && typeof parsed.previews === "object")
+                root.lockPreviews = parsed.previews
+            root.lockVideos = (parsed && parsed.videos && typeof parsed.videos === "object")
+                ? parsed.videos : ({})
+            root.lockSlides = (parsed && parsed.slides && typeof parsed.slides === "object")
+                ? parsed.slides : ({})
+        } catch (e) {
+            console.warn("Lianwall: parse lock_media.json failed", e)
+        }
+    }
+
+    // 仅在首次尚未加载到缓存时重载 FileView（若文件仍不存在则由 onLoadFailed 兜底自举一次）；
+    // 正常热态下是 0ms 空操作
+    function ensureLockCache() {
+        if (root._lockSig.length > 0)
+            return
+        lockCacheView.reload()
+    }
 
     function refreshLockPreviews() {
-        lockPreviewProc.running = false
-        lockPreviewProc.running = true
+        ensureLockCache()
     }
 
     function clearLockPreviews() {
-        lockPreviews = ({})
+        // 缓存文件由 hooks 持续维护，解锁不再清空内存路径字典
     }
 
     function lockPreviewFor(outputName) {
@@ -54,6 +88,30 @@ Singleton {
             return ""
         const p = String(lockPreviews[key] || "")
         return p.length > 0 ? ("file://" + p) : ""
+    }
+
+    function lockVideoFor(outputName) {
+        const key = String(outputName || "")
+        if (!key.length || !lockVideos)
+            return ""
+        const p = String(lockVideos[key] || "")
+        return p.length > 0 ? ("file://" + p) : ""
+    }
+
+    function lockSlidesFor(outputName) {
+        const key = String(outputName || "")
+        if (!key.length || !lockSlides)
+            return []
+        const list = lockSlides[key]
+        if (!Array.isArray(list))
+            return []
+        const out = []
+        for (let i = 0; i < list.length; i++) {
+            const p = String(list[i] || "")
+            if (p.length > 0)
+                out.push("file://" + p)
+        }
+        return out
     }
 
     property int _detailSeq: 0
@@ -250,19 +308,33 @@ Singleton {
         }
     }
 
+    FileView {
+        id: lockCacheView
+        path: root.lockCachePath
+        preload: true
+        watchChanges: true
+        onLoaded: root._applyLockCacheText(text())
+        onFileChanged: lockCacheSettle.restart()
+        onLoadFailed: {
+            if (!lockCacheBootstrap.running)
+                lockCacheBootstrap.running = true
+        }
+    }
+
+    Timer {
+        id: lockCacheSettle
+        interval: 120
+        repeat: false
+        onTriggered: lockCacheView.reload()
+    }
+
+    // 冷启动尚未生成 lock_media.json 时的单次自举兜底；后续全由 lianwall hooks 推送
     Process {
-        id: lockPreviewProc
-        command: ["python3", root.spaceScript, "--lock-previews"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const parsed = JSON.parse(String(this.text || "").trim() || "{}")
-                    if (parsed && parsed.previews && typeof parsed.previews === "object")
-                        root.lockPreviews = parsed.previews
-                } catch (e) {
-                    console.warn("Lianwall: parse lock previews failed", e)
-                }
-            }
+        id: lockCacheBootstrap
+        command: ["python3", root.spaceScript, "--write-lock-cache"]
+        onExited: (code) => {
+            if (code === 0)
+                lockCacheView.reload()
         }
     }
 

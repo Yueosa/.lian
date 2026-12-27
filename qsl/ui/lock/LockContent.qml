@@ -1,60 +1,88 @@
-// LockContent — 锁屏（媒体优先）
+// LockContent — 沉浸式交互锁屏主舞台（仿 YukiLog 首屏架构 + qsl 生态）
 //
-// 有媒体：歌词浮在左，cava 沉在下半屏当背景，控件在左下
-// （随机 / 上一 / 播放 / 下一 / 循环 + 音量）。时钟收到顶上，
-// 待办跟时钟走（一行下一件；点开大钟才列出）。
-// 通知是右上 toast；密码独占右下。没媒体时大钟回到左边。
-// 天气不要了。不铺实色卡。
+// 层级编排（由远及近）：
+//   z=0  空白点击热区（点击壁纸空白处切换纯净鉴赏模式；若抽屉开着则先收抽屉）
+//   z=1  LockAtmosphere（樱雪流萤纯 GPU 粒子层）
+//   z=2  LockAudioWave（底部 Cava 实时有机海浪 / 静息夜航慢波浪）
+//   z=4  中央舞台（中景 LockClockStage + 近景 LockHeroCard，独立惯性视差）
+//   z=12 LockTopBar（三胶囊交互顶栏：身份 / 4-Tab 弹簧滑块 / 状态与纯净模式）
+//   z=20 LockTopDrawer（单 Loader 按需速览抽屉：媒体 / 消息 / 速览 / 系统）
 //
-// 性能：Cava 只在有媒体时 acquire；歌词随 surface 生命周期；
-// 通知 hydrate 一次，不设 uiActive；封面 sourceSize 小；无 FastBlur
-//
-// 第 10 轮拆分（原 932 行）：七个分区各自成文件，本文件只剩
-//   ① 派生数据（时间/日期/节气/通知行/待办/歌词窗/音量图标）
-//   ② 跨区状态（clockPeek / seekPos / seeking / expandedNotif / _cavaHeld）
-//   ③ 编排与转接
-// 子件**不回引页根**，要什么由这里显式传。锁屏那三档 ink 被引用二十几次，
-// 走回引的话每个绑定在 page 赋值前都要报一次 null，日志就没法看了。
-//
-//   LockCava / LockClockMini / LockClockHero / LockLyrics /
-//   LockMediaControls / LockToasts / LockPassword
+// 性能：
+//   · 三层独立视差全部由 C++ NumberAnimation 追随 HoverHandler 目标值，鼠标停即 0 FPS
+//   · 仅打开对应 Tab 时实例化后端订阅，关抽屉立即销毁释放
+//   · 子组件不回引页根，全部显式传参，零 null 绑定告警
 
 import QtQuick
+import qs.data.state
 import qs.data.service
 
 Item {
     id: root
 
+    required property var theme
+    property string screenName: ""
+    property bool multiMonitor: false
     property bool unlocking: false
     property bool failed: false
     property bool dismissing: false
-    property bool clockPeek: false
-    // 竖屏/窄屏（如 1080×1920）改纵排布局，避免左下媒体控件与右下密码框左右重叠
-    readonly property bool narrow: width < 1300
+    // 错峰渐进挂载：等过渡幕布揭幕后再轻柔淡入粒子与底部波浪，彻底避开首帧卡顿
+    property bool ambientReady: false
 
     signal submit()
+    signal userActivity()
+    signal preludeSkipRequested()
 
-    readonly property color ink: Qt.rgba(1, 1, 1, 0.96)
-    readonly property color inkDim: Qt.rgba(1, 1, 1, 0.62)
-    readonly property color inkFaint: Qt.rgba(1, 1, 1, 0.38)
+    property real _lastMovePing: 0
+    function _pingActivity(throttled) {
+        if (throttled) {
+            const now = Date.now()
+            if (now - _lastMovePing < 1500)
+                return
+            _lastMovePing = now
+        }
+        root.userActivity()
+    }
 
-    // 取值全部走 Media 的公开面。这里只留「没播放器时显示什么」——那是呈现决定，
-    // 媒体页同一份数据显示的是「未知曲目」
-    readonly property bool hasMedia: Media.hasActive
-    readonly property bool showMedia: root.hasMedia && !root.clockPeek
-    readonly property bool showHero: !root.hasMedia || root.clockPeek
-    readonly property string trackTitle: Media.hasActive
-        ? (Media.trackTitle || "未知曲目")
-        : ""
-    readonly property string trackArtist: Media.trackArtist
-    readonly property string artUrl: Media.trackArtUrl
-    readonly property real trackLength: Media.trackLength
+    // 响应式断点（兼容 2K/4K 横屏、紧凑笔记本与 1080×1920 竖屏）
+    readonly property bool narrow: width < 1020
+    readonly property bool compact: height < 760 || width < 820
 
-    property real seekPos: 0
-    property bool seeking: false
-    property int expandedNotif: -1
-    property bool _cavaHeld: false
+    // 交互状态：activeTab (-1=收起, 0=媒体, 1=消息, 2=速览, 3=系统)；cleanMode (纯净壁纸模式)
+    property int activeTab: -1
+    property bool cleanMode: false
+    readonly property bool drawerOpen: activeTab >= 0
 
+    // ---- 三层独立惯性光标视差（目标值 → C++ 独立阻尼追随，鼠标静止即 0 消耗） ----
+    property real pointerX: 0
+    property real pointerY: 0
+    property bool pointerActive: false
+    property real targetPx: 0
+    property real targetPy: 0
+
+    // 远景（壁纸/底波）：最沉稳
+    property real pxBg: cleanMode || dismissing ? 0 : targetPx
+    property real pyBg: cleanMode || dismissing ? 0 : targetPy
+    Behavior on pxBg { NumberAnimation { duration: Math.max(1, Math.round(520 * (Size.anim.durNormal > 0 ? 1 : 0))); easing.type: Easing.OutCubic } }
+    Behavior on pyBg { NumberAnimation { duration: Math.max(1, Math.round(520 * (Size.anim.durNormal > 0 ? 1 : 0))); easing.type: Easing.OutCubic } }
+
+    // 中景（时钟标题）：适中
+    property real pxTitle: cleanMode || dismissing ? 0 : targetPx
+    property real pyTitle: cleanMode || dismissing ? 0 : targetPy
+    Behavior on pxTitle { NumberAnimation { duration: Math.max(1, Math.round(360 * (Size.anim.durNormal > 0 ? 1 : 0))); easing.type: Easing.OutCubic } }
+    Behavior on pyTitle { NumberAnimation { duration: Math.max(1, Math.round(360 * (Size.anim.durNormal > 0 ? 1 : 0))); easing.type: Easing.OutCubic } }
+
+    // 近景（语录与密码玻璃卡）：最灵动跟手
+    property real pxCard: cleanMode || dismissing ? 0 : targetPx
+    property real pyCard: cleanMode || dismissing ? 0 : targetPy
+    Behavior on pxCard { NumberAnimation { duration: Math.max(1, Math.round(220 * (Size.anim.durNormal > 0 ? 1 : 0))); easing.type: Easing.OutCubic } }
+    Behavior on pyCard { NumberAnimation { duration: Math.max(1, Math.round(220 * (Size.anim.durNormal > 0 ? 1 : 0))); easing.type: Easing.OutCubic } }
+
+    // 供 LockSurface 消费的远景视差量
+    readonly property real parallaxBgX: pxBg
+    readonly property real parallaxBgY: pyBg
+
+    // ---- 派生时间 / 节假日 / 计数 ----
     readonly property string timeStr: Qt.formatDateTime(Time.rawDate, "HH:mm")
     readonly property string dateStr: {
         void Time.rawDate
@@ -71,248 +99,322 @@ Item {
                 ? (h.name + "中")
                 : (h.name + "还有 " + h.daysAway + " 天")
         }
-        if (lunar.length && extra.length)
+        if (lunar.length > 0 && extra.length > 0)
             return "农历" + lunar + " · " + extra
-        if (lunar.length)
+        if (lunar.length > 0)
             return "农历" + lunar
         return extra
     }
-
-    readonly property var notifRows: {
-        const list = Notification.entries || []
-        const out = []
-        const n = Math.min(list.length, 3)
-        for (let i = 0; i < n; i++) {
-            const e = list[i]
-            if (!e)
-                continue
-            // id 必须带上。Notification.dismiss() 拿 id 分流：有行号的按行号
-            // 精确关，没有的当成「刚到还没入库的临时行」退回按协议 id 找最新一条。
-            // 而协议 id 是会被不同应用复用的——漏掉 id 就等于把第 9 轮修掉的
-            // 「关一条连带关一批」从锁屏这个侧门放回来
-            out.push({
-                id: e.id,
-                notifId: e.notifId,
-                appName: e.appName || "",
-                summary: e.summary || "",
-                body: e.body || ""
-            })
-        }
-        return out
-    }
-
-    readonly property var openTodos: {
+    readonly property int openTodoCount: {
         void Todo.revision
         const src = Todo.items || []
-        const starred = []
-        const rest = []
+        let n = 0
         for (let i = 0; i < src.length; i++) {
-            const it = src[i]
-            if (!it || it.done)
-                continue
-            if (it.starred)
-                starred.push(it)
-            else
-                rest.push(it)
+            if (src[i] && !src[i].done)
+                n++
         }
-        return starred.concat(rest)
-    }
-    readonly property var todoRows: {
-        const t = root.openTodos
-        return t.length > 4 ? t.slice(0, 4) : t
+        return n
     }
 
-    readonly property var lyricWindow: {
-        const lines = Lyrics.lines || []
-        const cur = Lyrics.currentIndex
-        const out = []
-        for (let i = cur - 2; i <= cur + 2; i++) {
-            out.push({
-                text: (i >= 0 && i < lines.length) ? String(lines[i].text || "") : " ",
-                current: i === cur && i >= 0 && i < lines.length
-            })
+    // ---- 对 LockSurface 的公开面 ----
+    function focusInput() { heroCard.forceFocus() }
+    function clearInput() { heroCard.clear() }
+    function passwordText() { return heroCard.text() }
+    function shakePassword() { heroCard.shake() }
+
+    function toggleTab(idx) {
+        if (cleanMode)
+            cleanMode = false
+        activeTab = (activeTab === idx) ? -1 : idx
+    }
+
+    function cycleTab(reverse) {
+        if (cleanMode)
+            cleanMode = false
+        if (activeTab < 0) {
+            activeTab = reverse ? 3 : 0
+        } else {
+            activeTab = (activeTab + (reverse ? 3 : 1)) % 4
         }
-        return out
     }
 
-    readonly property string volIcon: {
-        if (!Volume.hasSink || Volume.sinkMuted)
-            return "volume_off"
-        const v = Volume.sinkVolume || 0
-        if (v >= 0.66)
-            return "volume_up"
-        if (v >= 0.33)
-            return "volume_down"
-        return "volume_mute"
+    function handleEscape() {
+        if (activeTab >= 0) {
+            activeTab = -1
+        } else if (cleanMode) {
+            cleanMode = false
+        } else {
+            heroCard.clear()
+        }
+        focusInput()
     }
 
-    // ---- 对 LockSurface 的公开面：原样转发给密码框 ----
-    function focusInput() { pwd.forceFocus() }
-    function clearInput() { pwd.clear() }
-    function passwordText() { return pwd.text() }
-    function shakePassword() { pwd.shake() }
-
-    function _holdCava(want) {
-        if (want === root._cavaHeld)
-            return
-        root._cavaHeld = want
-        if (want)
-            Cava.acquire()
-        else
-            Cava.release()
+    // 全局被动指针观测：不拦截子组件任何点击与悬停
+    HoverHandler {
+        id: stageHover
+        acceptedDevices: PointerDevice.Mouse
+        onPointChanged: {
+            if (!hovered || root.width <= 0 || root.height <= 0)
+                return
+            const pos = point.position
+            root.pointerX = pos.x
+            root.pointerY = pos.y
+            root.pointerActive = true
+            root.targetPx = Math.max(-1, Math.min(1, (pos.x / root.width - 0.5) * 2))
+            root.targetPy = Math.max(-1, Math.min(1, (pos.y / root.height - 0.5) * 2))
+            root._pingActivity(true)
+        }
+        onHoveredChanged: {
+            if (!hovered) {
+                root.pointerActive = false
+                root.targetPx = 0
+                root.targetPy = 0
+            }
+        }
     }
 
-    onHasMediaChanged: {
-        if (!hasMedia)
-            clockPeek = false
-        root._holdCava(hasMedia && !dismissing)
-        Media.syncLyrics()
+    // 空白壁纸点击热区：抽屉展开时先收抽屉，否则切换纯净鉴赏模式
+    MouseArea {
+        anchors.fill: parent
+        z: 0
+        cursorShape: root.cleanMode ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onClicked: {
+            if (root.dismissing)
+                return
+            root._pingActivity(false)
+            if (root.activeTab >= 0) {
+                root.activeTab = -1
+                root.focusInput()
+                return
+            }
+            root.cleanMode = !root.cleanMode
+            root.focusInput()
+        }
     }
 
-    onDismissingChanged: root._holdCava(hasMedia && !dismissing)
-
-    // 换播放器或换曲目都由 Media.trackChanged 一个信号覆盖
-    Connections {
-        target: Media
-        function onTrackChanged() { Media.syncLyrics() }
+    // ---- 1. 樱雪流萤氛围层（错峰延迟挂载，揭幕后轻柔淡入） ----
+    Loader {
+        id: atmoLoader
+        anchors.fill: parent
+        z: 1
+        active: root.ambientReady && !root.dismissing
+        opacity: status === Loader.Ready ? 1.0 : 0.0
+        Behavior on opacity { Anim { type: Anim.EffectsSlow } }
+        sourceComponent: LockAtmosphere {
+            theme: root.theme
+            active: !root.dismissing
+            parallaxX: root.pxBg
+            parallaxY: root.pyBg
+        }
     }
 
-    // ---- cava：下半屏背景，不是控件 ----
-    LockCava {
+    // ---- 2. 底部有机音频波浪（错峰延迟挂载；播放中 Cava 实时流光浪 / 静息夜航慢波浪） ----
+    Loader {
+        id: waveLoader
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        hasMedia: root.hasMedia
-        cavaHeld: root._cavaHeld
+        height: root.compact ? 86 : 118
+        z: 2
+        active: root.ambientReady && !root.dismissing
+        opacity: status === Loader.Ready ? 1.0 : 0.0
+        Behavior on opacity { Anim { type: Anim.EffectsSlow } }
+        sourceComponent: LockAudioWave {
+            theme: root.theme
+            hasMedia: Media.hasActive
+            playing: Media.playing
+            dismissing: root.dismissing
+            cleanMode: root.cleanMode
+            compact: root.compact
+            parallaxX: root.pxBg
+        }
     }
 
-    // ---- 顶：有媒体时的小钟 + 下一件待办 ----
-    LockClockMini {
-        visible: root.showMedia
+    // ---- 3. 中央沉浸舞台（中景时钟 + 近景语录密码玻璃卡；顶部抽屉浮层展开时不挤压位移） ----
+    Item {
+        id: centerStage
+        anchors.centerIn: parent
+        anchors.verticalCenterOffset: root.compact ? -14 : -26
+        width: Math.min(root.narrow ? 480 : 580, root.width - (root.narrow ? 32 : 64))
+        height: centerCol.implicitHeight
+        z: 4
+
+        opacity: root.cleanMode ? 0.0 : 1.0
+        visible: opacity > 0.01 || root.cleanMode
+
+        Behavior on opacity { Anim { type: Anim.EffectsSlow } }
+
+        transform: Translate {
+            y: root.cleanMode ? 16 : 0
+            Behavior on y { Anim { type: Anim.SpatialFast } }
+        }
+
+        Column {
+            id: centerCol
+            width: parent.width
+            spacing: root.compact ? Size.spacing.lg : Math.round(Math.min(44, Math.max(24, root.height * 0.042)))
+
+            // 中景平面：大时钟与诗意日期（沉稳微移）
+            LockClockStage {
+                anchors.horizontalCenter: parent.horizontalCenter
+                theme: root.theme
+                timeStr: root.timeStr
+                dateStr: root.dateStr
+                holidayLine: root.holidayLine
+                compact: root.compact
+                narrow: root.narrow
+                cleanMode: root.cleanMode
+                dismissing: root.dismissing
+                onFocusWanted: root.focusInput()
+
+                transform: Translate {
+                    x: root.pxTitle * 8
+                    y: root.pyTitle * 5
+                }
+            }
+
+            // 近景平面：追光深玻璃卡（Hitokoto 打字机 + 密码输入，位移更灵动）
+            LockHeroCard {
+                id: heroCard
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(root.narrow ? 440 : 540, centerCol.width)
+                theme: root.theme
+                failed: root.failed
+                unlocking: root.unlocking
+                dismissing: root.dismissing
+                cleanMode: root.cleanMode
+                compact: root.compact
+                narrow: root.narrow
+                stageItem: root
+                pointerX: root.pointerX
+                pointerY: root.pointerY
+                pointerActive: root.pointerActive
+
+                onSubmit: root.submit()
+                onEscapeRequested: root.handleEscape()
+                onTabCycleRequested: (rev) => root.cycleTab(rev)
+                onQuickTabRequested: (idx) => root.toggleTab(idx)
+                onWakeRequested: {
+                    root._pingActivity(false)
+                    if (root.cleanMode)
+                        root.cleanMode = false
+                }
+                onTypingStarted: root.preludeSkipRequested()
+                onUserActivity: root._pingActivity(false)
+
+                transform: Translate {
+                    x: root.pxCard * 18
+                    y: root.pyCard * 10
+                }
+            }
+        }
+    }
+
+    // ---- 4. 顶部三胶囊交互顶栏 ----
+    LockTopBar {
+        id: topBar
         anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.topMargin: root.compact ? 14 : 22
+        anchors.leftMargin: root.narrow ? 16 : 28
+        anchors.rightMargin: root.narrow ? 16 : 28
+        z: 12
+
+        theme: root.theme
+        activeTab: root.activeTab
+        screenName: root.screenName
+        multiMonitor: root.multiMonitor
+        cleanMode: root.cleanMode
+        unreadNotifs: Notification.count
+        openTodoCount: root.openTodoCount
+        mediaPlaying: Media.hasActive && Media.playing
+
+        opacity: root.cleanMode ? 0.0 : 1.0
+        enabled: !root.cleanMode && !root.dismissing
+        Behavior on opacity { Anim { type: Anim.EffectsSlow } }
+
+        transform: Translate {
+            y: root.cleanMode ? -14 : 0
+            Behavior on y { Anim { type: Anim.SpatialFast } }
+        }
+
+        onTabToggled: (idx) => {
+            root._pingActivity(false)
+            root.toggleTab(idx)
+        }
+        onCleanModeToggled: {
+            root._pingActivity(false)
+            root.activeTab = -1
+            root.cleanMode = true
+            root.focusInput()
+        }
+        onFocusWanted: {
+            root._pingActivity(false)
+            root.focusInput()
+        }
+    }
+
+    // ---- 5. 顶部 Tab 下滑速览抽屉（单 Loader 按需实例化） ----
+    LockTopDrawer {
+        id: topDrawer
+        anchors.top: topBar.bottom
+        anchors.topMargin: Size.spacing.md
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: 26
-        ink: root.ink
-        inkDim: root.inkDim
-        timeStr: root.timeStr
-        dateStr: root.dateStr
-        openTodos: root.openTodos
-        onPeekRequested: root.clockPeek = true
-    }
+        z: 20
 
-    // ---- 大钟（没媒体，或点小钟 peek）+ 待办列表 ----
-    LockClockHero {
-        visible: root.showHero
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: root.narrow ? -120 : 0
-        anchors.leftMargin: Math.round(parent.width * 0.07)
-        width: root.narrow ? Math.min(560, parent.width * 0.84) : Math.min(560, parent.width * 0.5)
-        ink: root.ink
-        inkDim: root.inkDim
-        inkFaint: root.inkFaint
-        timeStr: root.timeStr
-        dateStr: root.dateStr
-        holidayLine: root.holidayLine
-        openTodos: root.openTodos
-        todoRows: root.todoRows
-        hasMedia: root.hasMedia
-        onPeekDismissed: root.clockPeek = false
+        theme: root.theme
+        activeTab: root.cleanMode ? -1 : root.activeTab
+        screenName: root.screenName
+        narrow: root.narrow
+        maxHeight: Math.max(220, root.height - 130)
+
+        onCloseRequested: {
+            root.activeTab = -1
+            root.focusInput()
+        }
         onFocusWanted: root.focusInput()
     }
 
-    // ---- 左：歌词 ----
-    LockLyrics {
-        visible: root.showMedia
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: root.narrow ? 44 : 56
-        anchors.verticalCenterOffset: root.narrow ? -110 : -20
-        width: root.narrow ? Math.min(600, parent.width - 88) : Math.min(520, parent.width * 0.46)
-        ink: root.ink
-        inkFaint: root.inkFaint
-        lyricWindow: root.lyricWindow
-    }
-
-    // ---- 左下（窄屏上移避开密码框）：媒体控件 ----
-    LockMediaControls {
-        visible: root.showMedia
-        anchors.left: parent.left
+    // ---- 纯净模式微提示（底部极淡，不打扰壁纸欣赏） ----
+    Text {
+        anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.leftMargin: root.narrow ? 44 : 56
-        anchors.bottomMargin: root.narrow ? 196 : 36
-        width: root.narrow ? Math.min(560, parent.width - 88) : Math.min(560, parent.width * 0.5)
-        ink: root.ink
-        inkDim: root.inkDim
-        artUrl: root.artUrl
-        trackTitle: root.trackTitle
-        trackArtist: root.trackArtist
-        trackLength: root.trackLength
-        volIcon: root.volIcon
-        seekPos: root.seekPos
-        seeking: root.seeking
-        onSeekPosChangeRequested: (pos) => root.seekPos = pos
-        onSeekingChangeRequested: (active) => root.seeking = active
-        onFocusWanted: root.focusInput()
+        anchors.bottomMargin: Size.spacing.lg
+        z: 5
+        text: "点击任意处或直接输入密码以唤醒"
+        color: root.theme.inkFaint
+        font.family: Size.fontSans
+        font.pixelSize: Size.fontSize.labelMedium
+        font.letterSpacing: 1.4
+        opacity: root.cleanMode ? 0.72 : 0.0
+        visible: opacity > 0.01
+        Behavior on opacity { Anim { type: Anim.EffectsSlow } }
     }
 
-    // ---- 右上：通知 toast ----
-    LockToasts {
-        visible: root.notifRows.length > 0
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.topMargin: 28
-        anchors.rightMargin: 36
-        ink: root.ink
-        inkDim: root.inkDim
-        inkFaint: root.inkFaint
-        notifRows: root.notifRows
-        expandedNotif: root.expandedNotif
-        onExpandRequested: (notifId) => root.expandedNotif = notifId
-        onFocusWanted: root.focusInput()
-    }
-
-    // ---- 右下：密码 ----
-    LockPassword {
-        id: pwd
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.rightMargin: 36
-        anchors.bottomMargin: 36
-        ink: root.ink
-        inkFaint: root.inkFaint
-        failed: root.failed
-        unlocking: root.unlocking
-        dismissing: root.dismissing
-        clockPeek: root.clockPeek
-        onSubmit: root.submit()
-        onPeekDismissed: root.clockPeek = false
-    }
-
-    Timer {
-        interval: 500
-        running: root.hasMedia && !root.dismissing
-        repeat: true
-        onTriggered: {
-            if (!root.seeking)
-                root.seekPos = Media.position()
-            if (Media.isMusic)
-                Lyrics.syncPosition(root.seekPos)
+    // 纯净模式全屏唤醒层：置于最顶层避免隐藏态子组件吞掉点击；键盘焦点仍留给密码框
+    MouseArea {
+        anchors.fill: parent
+        z: 30
+        visible: root.cleanMode
+        enabled: root.cleanMode
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+            if (root.dismissing)
+                return
+            root._pingActivity(false)
+            root.cleanMode = false
+            root.focusInput()
         }
     }
 
     Component.onCompleted: {
         Notification.hydrate()
         Qt.callLater(() => Notification.refresh())
-        Lyrics.acquire()
-        root._holdCava(root.hasMedia && !root.dismissing)
-        Media.syncLyrics()
-        pwd.forceFocus()
+        heroCard.forceFocus()
     }
 
     Component.onDestruction: {
-        Lyrics.release()
-        root._holdCava(false)
         if (!Notification.uiActive)
             Notification.release()
     }

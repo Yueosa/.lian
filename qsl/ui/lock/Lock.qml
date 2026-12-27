@@ -1,7 +1,7 @@
 // Lock — SessionLock 入口（N 屏通用：单屏 N=1 自动退化为完整单屏锁屏）
 // 解锁成功：先播出场动画，结束后再 locked=false
-// 多屏：锁屏瞬间通过 Lianwall.refreshLockPreviews() 拉取各屏专属壁纸预览，
-// 并锁定初始焦点屏为交互屏（仅 1 屏跑 Cava/密码框）
+// 缓存：各屏壁纸/视频/轮播路径由 lianwall hooks 直接原子落盘 ~/.cache/qsl/lock_media.json，
+//      Lianwall 单例通过 FileView 被动同步，按 SUPER+L 零子进程 fork。
 // 性能：无常驻 Timer；仅 dismiss 时短时 Timer
 
 import QtQuick
@@ -43,7 +43,7 @@ Scope {
         lockCtx.showFailure = false
         lockCtx.unlockInProgress = false
         lockCtx.activeScreen = resolveInitialActiveScreen()
-        Lianwall.refreshLockPreviews()
+        Lianwall.ensureLockCache()
         sessionLock.locked = true
         console.info("[lock] locked=", sessionLock.locked, " secure=", sessionLock.secure,
             " activeScreen=", lockCtx.activeScreen)
@@ -60,7 +60,6 @@ Scope {
         if (sessionLock.locked)
             sessionLock.unlock()
         lockCtx.dismissing = false
-        Lianwall.clearLockPreviews()
         console.info("[lock] after release locked=", sessionLock.locked)
     }
 

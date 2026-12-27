@@ -71,11 +71,6 @@ BESPOKE_PX = {
     "ui/island/WeatherNow.qml:52",        # 当前气温那个大数字
     "ui/leftbar/TimeClockCard.qml:38",    # 时钟主体
     "ui/leftbar/TodoTabsCard.qml:18",     # 标签页加号
-    "ui/lock/LockClockHero.qml:22",       # 锁屏自成一套：浮在壁纸上，字号跟壳内不同源
-    "ui/lock/LockMediaControls.qml:26",
-    "ui/lock/LockPassword.qml:15",
-    "ui/lock/LockLyrics.qml:32",          # 歌词焦点行 / 非焦点行
-    "ui/lock/LockLyrics.qml:16",
     "ui/power/PowerCard.qml:22",          # 电源菜单的大图标
 }
 

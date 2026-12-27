@@ -20,6 +20,11 @@ Scope {
 
     signal unlocked()
     signal authFailed()
+    signal preludeSkipRequested()
+
+    function skipPrelude() {
+        preludeSkipRequested()
+    }
 
     onCurrentTextChanged: showFailure = false
 
