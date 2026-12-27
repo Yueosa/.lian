@@ -87,10 +87,13 @@ Rectangle {
                 }
 
                 let minTemp = 999, maxTemp = -999
+                let hasPrecip = false
                 for (let i = 0; i < data.length; i++) {
                     const t = data[i].temp
                     if (t < minTemp) minTemp = t
                     if (t > maxTemp) maxTemp = t
+                    if ((Number(data[i].pop) || 0) > 0)
+                        hasPrecip = true
                 }
                 if (maxTemp - minTemp < 4) {
                     const mid = (maxTemp + minTemp) / 2
@@ -106,14 +109,15 @@ Rectangle {
 
                 const padTop = 28, padBottom = 28, padSide = 36
                 const timeY = height - 4
-                // 底部让出一条降水带；温度曲线相应上移
-                const precipH = 26
-                const precipBottom = height - padBottom + 2
-                const precipTop = precipBottom - precipH
+                const baselineY = height - padBottom + 2
+                // 有降水概率时底部让出一条降水带；未来 12 小时全 0% 时自动收起，
+                // 把垂直空间让给温度曲线，避免留出空白泳道
+                const precipH = hasPrecip ? 26 : 0
+                const precipTop = baselineY - precipH
                 // 概率数字单独占一行：96% 的柱子几乎填满泳道，
                 // 数字压在柱子上会被盖掉
                 const popLabelY = precipTop - 4
-                const guideBottom = popLabelY - 10
+                const guideBottom = hasPrecip ? (popLabelY - 10) : (baselineY - 6)
                 const drawHeight = Math.max(1, guideBottom - padTop)
                 const drawWidth = Math.max(1, width - padSide * 2)
                 const stepX = data.length > 1 ? drawWidth / (data.length - 1) : 0
@@ -170,50 +174,52 @@ Rectangle {
                 }
                 ctx.restore()
 
-                // ---- 降水柱 ----
+                // ---- 降水柱（无降水时自动收起，仅保留时间轴基线） ----
                 // 柱高 = 降水概率，柱色深浅 = 雨量。
                 // 只有图标的话，「30% 飘点雨」和「96% 下大雨」长得一模一样。
                 ctx.save()
-                // 独立底槽：让降水带自成一条泳道，柱子才不会被读成背景色块
-                ctx.fillStyle = ThemeColors.withAlpha(ThemeColors.background, 0.55)
-                ctx.fillRect(0, precipTop, width, precipH)
+                if (hasPrecip) {
+                    // 独立底槽：让降水带自成一条泳道，柱子才不会被读成背景色块
+                    ctx.fillStyle = ThemeColors.withAlpha(ThemeColors.background, 0.55)
+                    ctx.fillRect(0, precipTop, width, precipH)
 
-                const barW = Math.max(3, Math.min(14, stepX * 0.46))
-                for (let b = 0; b < points.length; b++) {
-                    const pop = Number(points[b].data.pop) || 0
-                    if (pop <= 0)
-                        continue
-                    const mm = Number(points[b].data.mm) || 0
-                    const h = Math.max(2, (pop / 100) * precipH)
-                    // 1mm 以上就按最深画，再大在这个尺度上看不出差别
-                    const alpha = 0.45 + Math.min(1, mm) * 0.55
-                    ctx.fillStyle = ThemeColors.withAlpha(ThemeColors.secondary, alpha)
-                    ctx.fillRect(points[b].x - barW / 2, precipBottom - h, barW, h)
+                    const barW = Math.max(3, Math.min(14, stepX * 0.46))
+                    for (let b = 0; b < points.length; b++) {
+                        const pop = Number(points[b].data.pop) || 0
+                        if (pop <= 0)
+                            continue
+                        const mm = Number(points[b].data.mm) || 0
+                        const h = Math.max(2, (pop / 100) * precipH)
+                        // 1mm 以上就按最深画，再大在这个尺度上看不出差别
+                        const alpha = 0.45 + Math.min(1, mm) * 0.55
+                        ctx.fillStyle = ThemeColors.withAlpha(ThemeColors.secondary, alpha)
+                        ctx.fillRect(points[b].x - barW / 2, baselineY - h, barW, h)
+                    }
+                    // 泳道标签。没有它，这排柱子就是一排看不懂的方块
+                    ctx.fillStyle = ThemeColors.withAlpha(ThemeColors.textMuted, 0.75)
+                    ctx.font = "10px '" + Size.fontSans + "'"
+                    ctx.textAlign = "left"
+                    ctx.fillText("降水", 2, baselineY - 8)
+
+                    // 概率数字。柱高已经编码了概率，但「看着挺高」答不了
+                    // 「到底是 66% 还是 96%」——要不要带伞是靠后者决定的
+                    ctx.fillStyle = ThemeColors.withAlpha(ThemeColors.textMuted, 0.9)
+                    ctx.font = "10px '" + Size.fontMono + "'"
+                    ctx.textAlign = "center"
+                    for (let q = 0; q < points.length; q++) {
+                        const pq = Number(points[q].data.pop) || 0
+                        if (pq <= 0)
+                            continue
+                        ctx.fillText(pq + "%", points[q].x, popLabelY)
+                    }
                 }
-                // 泳道标签。没有它，这排柱子就是一排看不懂的方块
-                ctx.fillStyle = ThemeColors.withAlpha(ThemeColors.textMuted, 0.75)
-                ctx.font = "10px '" + Size.fontSans + "'"
-                ctx.textAlign = "left"
-                ctx.fillText("降水", 2, precipBottom - 8)
 
-                // 概率数字。柱高已经编码了概率，但「看着挺高」答不了
-                // 「到底是 66% 还是 96%」——要不要带伞是靠后者决定的
-                ctx.fillStyle = ThemeColors.withAlpha(ThemeColors.textMuted, 0.9)
-                ctx.font = "10px '" + Size.fontMono + "'"
-                ctx.textAlign = "center"
-                for (let q = 0; q < points.length; q++) {
-                    const pq = Number(points[q].data.pop) || 0
-                    if (pq <= 0)
-                        continue
-                    ctx.fillText(pq + "%", points[q].x, popLabelY)
-                }
-
-                // 降水带基线，给柱子一个落脚点
+                // 时间轴/降水带基线，给曲线投影与柱子一个落脚点
                 ctx.strokeStyle = ThemeColors.withAlpha(ThemeColors.outlineVariant, 0.5)
                 ctx.lineWidth = 1
                 ctx.beginPath()
-                ctx.moveTo(0, precipBottom + 0.5)
-                ctx.lineTo(width, precipBottom + 0.5)
+                ctx.moveTo(0, baselineY + 0.5)
+                ctx.lineTo(width, baselineY + 0.5)
                 ctx.stroke()
                 ctx.restore()
 
@@ -263,13 +269,8 @@ Rectangle {
                     ctx.strokeStyle = dotColor
                     ctx.stroke()
 
-                    // 首尾点改对齐，避免温度/时刻贴边被裁
-                    if (p === 0)
-                        ctx.textAlign = "left"
-                    else if (p === points.length - 1)
-                        ctx.textAlign = "right"
-                    else
-                        ctx.textAlign = "center"
+                    // padSide = 36 足够让首尾温度与时刻严格居中对准节点，避免首尾刻度偏移
+                    ctx.textAlign = "center"
 
                     ctx.fillStyle = ThemeColors.backgroundText
                     ctx.font = "bold 13px '" + Size.fontMono + "'"
