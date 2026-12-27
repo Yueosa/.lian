@@ -147,7 +147,12 @@ Item {
         width: parent.width
         height: row.height
         radius: Size.rounding.lg
-        color: ThemeColors.withAlpha(ThemeColors.surfaceContainerHighest, 0.35)
+        color: ThemeColors.night.surface
+        border.width: 1
+        border.color: (row.expanded || rowMa.containsMouse)
+            ? ThemeColors.night.borderAccent
+            : ThemeColors.night.border
+        Behavior on border.color { CAnim {} }
 
         // 展开的那条一直亮着，且比悬停重一档——原来两者同色，
         // 鼠标划过去时分不清哪条是展开的
@@ -168,6 +173,8 @@ Item {
             anchors.topMargin: Size.spacing.md
             radius: Size.rounding.md
             color: ThemeColors.primaryContainer
+            border.width: 1
+            border.color: ThemeColors.night.border
             clip: true
 
             Image {
@@ -185,8 +192,8 @@ Item {
             Text {
                 anchors.centerIn: parent
                 visible: appImg.status !== Image.Ready
-                text: "\uf0f3"
-                font.family: Size.fontMono
+                text: "notifications"
+                font.family: Size.fontIcon
                 font.pixelSize: Size.iconSize.lg
                 color: ThemeColors.primary
             }
@@ -206,9 +213,9 @@ Item {
             Text {
                 id: expandBtn
                 anchors.verticalCenter: parent.verticalCenter
-                text: "\uf078"
-                font.family: Size.fontMono
-                font.pixelSize: Size.iconSize.xs
+                text: "expand_more"
+                font.family: Size.fontIcon
+                font.pixelSize: Size.iconSize.md
                 color: ThemeColors.textMuted
                 // 必须用 opacity 而非 visible：Row 的隐式宽度会跳过不可见子项，
                 // 一旦 visible 绑到 canExpand 就成环——
@@ -223,14 +230,17 @@ Item {
             Text {
                 id: closeBtn
                 anchors.verticalCenter: parent.verticalCenter
-                text: "\uf00d"
-                font.family: Size.fontMono
-                font.pixelSize: Size.iconSize.sm
-                color: ThemeColors.textMuted
+                text: "close"
+                font.family: Size.fontIcon
+                font.pixelSize: Size.iconSize.md
+                color: closeMa.containsMouse ? ThemeColors.error : ThemeColors.textMuted
                 opacity: row.shared.clearing ? 0.3 : 1
+                Behavior on color { CAnim {} }
                 MouseArea {
+                    id: closeMa
                     anchors.fill: parent
                     anchors.margins: -8
+                    hoverEnabled: true
                     enabled: !row.exiting && !row.shared.clearing
                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: row.beginExit(true)

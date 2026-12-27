@@ -64,50 +64,46 @@ Item {
     }
 
     // ============================================================
-    // 区切换条
+    // 区切换条（夜航弹簧分段胶囊）
     // ============================================================
-    Row {
+    QslSegmented {
         id: tabRow
-
         x: root.s ? root.s.pad : 8
-        y: 0
-        height: root.s ? root.s.tabH : 40
-        spacing: Size.spacing.xs
-
-        QslChip {
-            text: "执行"
-            icon: "bolt"
-            chipHeight: 32
-            anchors.verticalCenter: parent.verticalCenter
-            selected: root.s && root.s.zone === "run"
-            onClicked: {
-                if (root.s && root.s.zone !== "run")
-                    root.s.cycleZone(1)
-            }
-        }
-        QslChip {
-            text: "服务"
-            icon: "settings_applications"
-            chipHeight: 32
-            anchors.verticalCenter: parent.verticalCenter
-            selected: root.s && root.s.zone === "svc"
-            onClicked: {
-                if (root.s && root.s.zone !== "svc")
-                    root.s.cycleZone(1)
-            }
+        y: 4
+        barHeight: 34
+        fillWidth: false
+        showHairline: false
+        items: [
+            { id: "run", label: "执行", icon: "bolt" },
+            { id: "svc", label: "服务", icon: "settings_applications" }
+        ]
+        currentIndex: (root.s && root.s.zone === "svc") ? 1 : 0
+        onActivated: (idx, itemId) => {
+            if (root.s && root.s.zone !== itemId)
+                root.s.cycleZone(1)
         }
     }
 
-    // Tab 提示：贴着切换条右端，告诉人这两个区能用键盘换
-    Text {
+    // Tab 键帽提示：贴着切换条右端
+    Rectangle {
         anchors.right: parent.right
-        anchors.rightMargin: root.s ? root.s.pad + 4 : 12
+        anchors.rightMargin: root.s ? root.s.pad : 8
         anchors.verticalCenter: tabRow.verticalCenter
-        text: "Tab"
-        font.family: Size.fontMono
-        font.pixelSize: Size.fontSize.labelSmall
-        color: ThemeColors.textMuted
-        opacity: 0.6
+        implicitWidth: tabHintTxt.implicitWidth + 12
+        implicitHeight: 22
+        radius: Size.rounding.xs
+        color: ThemeColors.night.surfaceSlot
+        border.width: 1
+        border.color: ThemeColors.night.border
+
+        Text {
+            id: tabHintTxt
+            anchors.centerIn: parent
+            text: "Tab"
+            font.family: Size.fontMono
+            font.pixelSize: Size.fontSize.labelSmall
+            color: ThemeColors.textMuted
+        }
     }
 
     // ============================================================
@@ -153,17 +149,39 @@ Item {
 
                 width: root.s ? root.s.tileW : 120
                 height: root.s ? root.s.tileH : 88
-                radius: Size.rounding.md
+                radius: Size.rounding.lg
 
-                // 「开着」是持久状态，用底色表达；悬停另外叠一层
+                // 「开着」是持久状态，用底色表达；悬停与选中提亮描边
                 color: tile.on
                     ? ThemeColors.primaryContainer
-                    : ThemeColors.withAlpha(ThemeColors.text, 0.04)
+                    : ThemeColors.night.surface
 
-                border.width: tile.selected ? 2 : 0
-                border.color: ThemeColors.withAlpha(ThemeColors.primary, 0.7)
+                border.width: tile.selected ? 1.5 : 1
+                border.color: tile.selected
+                    ? ThemeColors.primary
+                    : ((tile.on || ma.containsMouse)
+                        ? ThemeColors.night.borderAccent
+                        : ThemeColors.night.border)
 
                 Behavior on color { CAnim {} }
+                Behavior on border.color { CAnim {} }
+
+                Rectangle {
+                    visible: tile.on || tile.selected
+                    anchors.top: parent.top
+                    anchors.topMargin: 1
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.max(0, parent.width * 0.56)
+                    height: 1
+                    opacity: 0.78
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0;  color: Qt.rgba(1, 1, 1, 0) }
+                        GradientStop { position: 0.34; color: ThemeColors.night.hairlineStart }
+                        GradientStop { position: 0.66; color: ThemeColors.night.hairlineEnd }
+                        GradientStop { position: 1.0;  color: Qt.rgba(1, 1, 1, 0) }
+                    }
+                }
 
                 QslStateLayer {
                     source: ma

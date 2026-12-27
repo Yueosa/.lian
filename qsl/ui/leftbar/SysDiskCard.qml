@@ -34,14 +34,20 @@ Item {
             }
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 6
-                radius: 3
-                color: ThemeColors.withAlpha(ThemeColors.text, 0.08)
+                Layout.preferredHeight: 7
+                radius: 3.5
+                color: ThemeColors.night.surfaceSlot
+                border.width: 1
+                border.color: ThemeColors.night.border
                 Rectangle {
                     width: parent.width * Math.max(0, Math.min(1, Sysmon.diskPercent / 100))
                     height: parent.height
-                    radius: 3
-                    color: ThemeColors.secondary
+                    radius: 3.5
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: ThemeColors.secondary }
+                        GradientStop { position: 1.0; color: ThemeColors.primary }
+                    }
                 }
             }
             Text {
@@ -65,15 +71,21 @@ Item {
             }
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 6
-                radius: 3
-                color: ThemeColors.withAlpha(ThemeColors.text, 0.08)
+                Layout.preferredHeight: 7
+                radius: 3.5
+                color: ThemeColors.night.surfaceSlot
+                border.width: 1
+                border.color: ThemeColors.night.border
                 Rectangle {
                     width: parent.width * (Sysmon.swapTotalGB > 0
                         ? Math.max(0, Math.min(1, Sysmon.swapUsedGB / Sysmon.swapTotalGB)) : 0)
                     height: parent.height
-                    radius: 3
-                    color: ThemeColors.primary
+                    radius: 3.5
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: ThemeColors.primary }
+                        GradientStop { position: 1.0; color: ThemeColors.tertiary }
+                    }
                 }
             }
             Text {

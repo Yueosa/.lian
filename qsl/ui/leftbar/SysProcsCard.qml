@@ -106,49 +106,22 @@ Item {
         anchors.margins: 16
         spacing: Size.spacing.sm
 
-        RowLayout {
+        QslSectionHeader {
             Layout.fillWidth: true
-            Text {
-                text: "进程"
-                color: ThemeColors.text
-                font.pixelSize: Size.fontSize.titleSmall
-                font.bold: true
-            }
-            Item { Layout.fillWidth: true }
-            Repeater {
-                model: [
-                    { id: 1, label: "用户" },
-                    { id: 0, label: "全部" }
-                ]
-                Rectangle {
-                    required property var modelData
-                    readonly property bool selected: root.procFilter === modelData.id
-                    height: 30
-                    width: fl.implicitWidth + 18
-                    radius: Size.rounding.full
-                    color: "transparent"
+            title: "进程"
+            note: String(root.displayProcesses.length)
 
-                    QslStateLayer {
-                        source: fMa
-                        selected: parent.selected
-                        tint: parent.selected ? ThemeColors.primary : ThemeColors.text
-                        accent: parent.selected
-                    }
-                    Text {
-                        id: fl
-                        anchors.centerIn: parent
-                        text: modelData.label
-                        font.pixelSize: Size.fontSize.bodySmall
-                        color: selected ? ThemeColors.primary : ThemeColors.textMuted
-                    }
-                    MouseArea {
-                        id: fMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.procFilter = modelData.id
-                    }
-                }
+            QslSegmented {
+                Layout.preferredWidth: 116
+                barHeight: 28
+                fillWidth: true
+                showHairline: false
+                items: [
+                    { id: "user", label: "用户" },
+                    { id: "all",  label: "全部" }
+                ]
+                currentIndex: root.procFilter === 1 ? 0 : 1
+                onActivated: (idx) => { root.procFilter = (idx === 0 ? 1 : 0) }
             }
         }
 
@@ -219,7 +192,10 @@ Item {
                 width: ListView.view ? ListView.view.width : 0
                 height: 44
                 radius: Size.rounding.md
-                color: ThemeColors.surfaceContainerLow
+                color: ThemeColors.night.surface
+                border.width: 1
+                border.color: rowMa.containsMouse ? ThemeColors.night.borderAccent : ThemeColors.night.border
+                Behavior on border.color { CAnim {} }
 
                 QslStateLayer { source: rowMa; tint: ThemeColors.primary; accent: true }
 
@@ -294,7 +270,7 @@ Item {
         }
     }
 
-    Rectangle {
+    QslCard {
         id: ctxMenu
         visible: root.menuOpen
         x: Math.min(root.menuX, root.width - width - 8)
@@ -303,9 +279,7 @@ Item {
         width: 148
         height: menuCol.implicitHeight + 12
         radius: Size.rounding.md
-        color: ThemeColors.surfaceContainerHighest
-        border.width: 1
-        border.color: ThemeColors.outlineVariant
+        hairline: true
 
         Column {
             id: menuCol

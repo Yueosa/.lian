@@ -55,11 +55,12 @@ Item {
         }
 
         radius: Size.rounding.lg
-        color: ThemeColors.surfaceContainerHigh
-        border.width: Style.border.width
+        color: ThemeColors.night.surface
+        border.width: 1
         border.color: psiCard.expanded
-            ? ThemeColors.withAlpha(psiCard.severity, 0.45)
-            : ThemeColors.withAlpha(ThemeColors.outlineVariant, Style.border.opacity)
+            ? ThemeColors.withAlpha(psiCard.severity, 0.5)
+            : ThemeColors.night.border
+        Behavior on border.color { CAnim {} }
 
         RowLayout {
             anchors.fill: parent

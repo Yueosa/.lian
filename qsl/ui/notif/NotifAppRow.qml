@@ -89,7 +89,10 @@ Item {
         height: appRow.height - 4
         y: 2
         radius: Size.rounding.lg
-        color: ThemeColors.withAlpha(ThemeColors.surfaceContainerHighest, 0.35)
+        color: ThemeColors.night.surface
+        border.width: 1
+        border.color: appMa.containsMouse ? ThemeColors.night.borderAccent : ThemeColors.night.border
+        Behavior on border.color { CAnim {} }
 
         QslStateLayer { source: appMa }
 
@@ -102,6 +105,8 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             radius: Size.rounding.md
             color: ThemeColors.primaryContainer
+            border.width: 1
+            border.color: ThemeColors.night.borderAccent
             clip: true
 
             Image {
@@ -136,12 +141,15 @@ Item {
             width: countLabel.implicitWidth + Size.spacing.md
             height: 24
             radius: Size.rounding.full
-            color: ThemeColors.primaryContainer
+            color: ThemeColors.night.accentSoft
+            border.width: 1
+            border.color: ThemeColors.night.borderAccent
             Text {
                 id: countLabel
                 anchors.centerIn: parent
                 text: appRow.group.count + " 条"
-                color: ThemeColors.primaryContainerText
+                color: ThemeColors.primary
+                font.family: Size.fontMono
                 font.pixelSize: Size.fontSize.labelSmall
                 font.bold: true
             }

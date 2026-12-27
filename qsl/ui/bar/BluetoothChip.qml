@@ -18,30 +18,35 @@ Rectangle {
             expanded = true
     }
 
-    implicitHeight: 28
-    implicitWidth: expanded ? Math.ceil(layout.implicitWidth) + 14 : 28
+    implicitHeight: 24
+    implicitWidth: expanded ? Math.ceil(layout.implicitWidth) + 14 : 24
     radius: height / 2
     clip: true
     // 有已连设备才 primary，对齐 WiFi「已连接」语义
     color: Bluetooth.chipConnected
         ? ThemeColors.primaryContainer
-        : ThemeColors.withAlpha(ThemeColors.text, 0.08)
+        : ThemeColors.night.surface
+    border.width: 1
+    border.color: Bluetooth.chipConnected
+        ? ThemeColors.night.borderAccent
+        : ThemeColors.night.border
 
     Behavior on implicitWidth {
         Anim { type: Anim.SpatialFast }
     }
     Behavior on color { CAnim {} }
+    Behavior on border.color { CAnim {} }
 
     RowLayout {
         id: layout
         anchors.verticalCenter: parent.verticalCenter
         anchors.left: parent.left
-        anchors.leftMargin: 7
+        anchors.leftMargin: 5
         spacing: Size.spacing.xs
 
         Text {
             font.family: Size.fontIcon
-            font.pixelSize: Size.iconSize.lg
+            font.pixelSize: Size.iconSize.md
             Layout.alignment: Qt.AlignVCenter
             color: Bluetooth.chipConnected
                 ? ThemeColors.primaryContainerText
@@ -52,8 +57,9 @@ Rectangle {
         Text {
             id: label
             text: Bluetooth.chipLabel
+            font.family: Size.fontSans
             font.bold: true
-            font.pixelSize: Size.fontSize.labelMedium
+            font.pixelSize: Size.fontSize.labelSmall
             color: Bluetooth.chipConnected ? ThemeColors.primaryContainerText : ThemeColors.text
             Layout.alignment: Qt.AlignVCenter
             opacity: root.expanded ? 1 : 0

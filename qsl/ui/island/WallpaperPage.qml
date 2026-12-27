@@ -356,20 +356,33 @@ FocusScope {
 
         implicitWidth: 36
         implicitHeight: 36
-        radius: Size.rounding.md
+        radius: Size.rounding.full
         color: active
             ? ThemeColors.primaryContainer
-            : ThemeColors.surfaceContainerHigh
+            : ThemeColors.night.surfaceSlot
+        border.width: 1
+        border.color: (active || btnMa.containsMouse)
+            ? ThemeColors.night.borderAccent
+            : ThemeColors.night.border
+        Behavior on color { CAnim {} }
+        Behavior on border.color { CAnim {} }
+
+        QslStateLayer {
+            source: btnMa
+            tint: ThemeColors.primary
+            accent: true
+        }
 
         Text {
             anchors.centerIn: parent
             text: button.icon
-            font.family: Size.fontMono
+            font.family: Size.fontIcon
             font.pixelSize: Size.iconSize.lg
             color: button.active ? ThemeColors.primaryContainerText : ThemeColors.backgroundText
         }
 
         MouseArea {
+            id: btnMa
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
@@ -469,7 +482,7 @@ FocusScope {
             Behavior on opacity { Anim { type: Anim.EffectsSlow } }
 
             IconBtn {
-                icon: Lianwall.modeIcon
+                icon: Lianwall.isVideoMode ? "movie" : "image"
                 active: true
                 onClicked: Lianwall.switchMode(root.screenName)
             }
@@ -519,15 +532,17 @@ FocusScope {
                 implicitWidth: filterRow.implicitWidth + 6
                 implicitHeight: 30
                 radius: Size.rounding.full
-                color: ThemeColors.surfaceContainerHigh
+                color: ThemeColors.night.surfaceSlot
                 border.width: 1
-                border.color: ThemeColors.outlineVariant
+                border.color: ThemeColors.night.border
 
                 Rectangle {
                     y: 2
                     height: parent.height - 4
                     radius: Size.rounding.full
                     color: ThemeColors.primaryContainer
+                    border.width: 1
+                    border.color: ThemeColors.night.borderAccent
                     x: filterRow.x + (root.showAll ? segAll.x : segFit.x)
                     width: root.showAll ? segAll.width : segFit.width
                     Behavior on x { Anim { type: Anim.SpatialFast } }
@@ -622,11 +637,11 @@ FocusScope {
             }
 
             IconBtn {
-                icon: "\uf048"
+                icon: "skip_previous"
                 onClicked: root.applyDelta(-1)
             }
             IconBtn {
-                icon: "\uf051"
+                icon: "skip_next"
                 onClicked: root.applyDelta(1)
             }
         }

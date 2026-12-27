@@ -37,7 +37,10 @@ Rectangle {
         contentRow.implicitHeight + Size.spacing.sm * 2)
 
     radius: Size.rounding.md
-    color: ThemeColors.surfaceContainerLow
+    color: ThemeColors.night.surface
+    border.width: 1
+    border.color: hoverMa.containsMouse ? ThemeColors.night.borderAccent : ThemeColors.night.border
+    Behavior on border.color { CAnim {} }
 
     QslStateLayer { source: hoverMa }
 
@@ -62,11 +65,19 @@ Rectangle {
         Rectangle {
             width: 24
             height: 24
-            radius: Size.rounding.xs
-            color: root.item && root.item.done ? ThemeColors.primary : "transparent"
-            border.width: root.item && root.item.done ? 0 : 2
-            border.color: ThemeColors.outlineVariant
+            radius: Size.rounding.sm
+            color: root.item && root.item.done ? ThemeColors.primary : ThemeColors.night.surfaceSlot
+            gradient: (root.item && root.item.done) ? checkGrad : null
+            border.width: root.item && root.item.done ? 0 : 1.5
+            border.color: ThemeColors.night.borderStrong
             Layout.alignment: Qt.AlignVCenter
+
+            Gradient {
+                id: checkGrad
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: ThemeColors.primary }
+                GradientStop { position: 1.0; color: ThemeColors.tertiary }
+            }
 
             Text {
                 anchors.centerIn: parent
@@ -75,7 +86,7 @@ Rectangle {
                 font.family: Size.fontIcon
                 font.pixelSize: Size.iconSize.lg
                 font.variableAxes: ({ "opsz": 20 })
-                color: ThemeColors.surfaceContainerLow
+                color: ThemeColors.primaryText
             }
 
             MouseArea {

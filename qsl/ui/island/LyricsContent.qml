@@ -153,9 +153,9 @@ Item {
             Text {
                 anchors.centerIn: parent
                 visible: !lyricsRoot.artUrl.length
-                text: "\uf001"
+                text: "music_note"
                 color: ThemeColors.textMuted
-                font.family: Size.fontMono
+                font.family: Size.fontIcon
                 font.pixelSize: Size.iconSize.sm
             }
         }
@@ -182,6 +182,14 @@ Item {
                     }
                 }
             }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: width / 2
+            color: "transparent"
+            border.width: 1
+            border.color: ThemeColors.night.borderAccent
         }
     }
 
@@ -291,7 +299,7 @@ Item {
                 height: 3
                 anchors.verticalCenter: parent.verticalCenter
                 radius: 1.25
-                color: ThemeColors.primary
+                color: (index === 0 || index === 5) ? ThemeColors.tertiary : ThemeColors.primary
             }
         }
     }

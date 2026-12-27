@@ -33,21 +33,10 @@ Item {
         spacing: Size.spacing.md
 
         // ---- 页面标题 + 计数 ----
-        RowLayout {
+        QslSectionHeader {
             Layout.fillWidth: true
-            Text {
-                text: "待办"
-                color: ThemeColors.text
-                font.pixelSize: Size.fontSize.titleMedium
-                font.bold: true
-            }
-            Text {
-                text: Todo.doneCount + "/" + Todo.count
-                color: ThemeColors.textMuted
-                font.pixelSize: Size.fontSize.bodySmall
-                verticalAlignment: Text.AlignVCenter
-            }
-            Item { Layout.fillWidth: true }
+            title: "待办"
+            note: Todo.doneCount + "/" + Todo.count
         }
 
         // ---- 筛选行：星标开关 + 标签芯片 ----
@@ -59,10 +48,16 @@ Item {
             Rectangle {
                 Layout.preferredWidth: 36
                 Layout.preferredHeight: 32
-                radius: Size.rounding.sm
+                radius: Size.rounding.full
                 color: root.sharedState.starredOnly
                     ? ThemeColors.primaryContainer
-                    : ThemeColors.surfaceContainerHigh
+                    : ThemeColors.night.surfaceSlot
+                border.width: 1
+                border.color: root.sharedState.starredOnly
+                    ? ThemeColors.night.borderAccent
+                    : ThemeColors.night.border
+                Behavior on color { CAnim {} }
+                Behavior on border.color { CAnim {} }
 
                 Text {
                     anchors.centerIn: parent
@@ -87,7 +82,7 @@ Item {
             Rectangle {
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: 20
-                color: ThemeColors.surfaceContainerHighest
+                color: ThemeColors.night.divider
             }
 
             Flickable {
@@ -130,8 +125,13 @@ Item {
                     Rectangle {
                         width: 32
                         height: 32
-                        radius: Size.rounding.sm
-                        color: ThemeColors.surfaceContainerHigh
+                        radius: Size.rounding.full
+                        color: ThemeColors.night.surfaceSlot
+                        border.width: 1
+                        border.color: newTagMa.containsMouse
+                            ? ThemeColors.night.borderAccent
+                            : ThemeColors.night.border
+                        Behavior on border.color { CAnim {} }
 
                         QslStateLayer { source: newTagMa }
 
@@ -162,10 +162,10 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: root.creatingTag ? 36 : 0
             visible: root.creatingTag
-            radius: Size.rounding.sm
-            color: ThemeColors.surfaceContainerHigh
-            border.width: Style.border.width
-            border.color: ThemeColors.withAlpha(ThemeColors.primary, 0.5)
+            radius: Size.rounding.full
+            color: ThemeColors.night.surfaceSlot
+            border.width: 1
+            border.color: ThemeColors.night.borderAccent
 
             TextInput {
                 id: newTagInput

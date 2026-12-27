@@ -71,14 +71,22 @@ Item {
     opacity: enabled ? 1 : 0.4
     Behavior on opacity { Anim { type: Anim.EffectsFast } }
 
-    // 行底：hover/press 反馈；仅 interactive 行有
+    // 行底：hover/press 反馈 + 细腻描边；仅 interactive 行有
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         y: -Size.spacing.xs
         height: root.rowH + Size.spacing.xs * 2
         radius: Size.rounding.md
-        color: "transparent"
+        color: (root.interactive && ma.containsMouse)
+            ? ThemeColors.night.surface
+            : "transparent"
+        border.width: 1
+        border.color: (root.interactive && ma.containsMouse)
+            ? ThemeColors.night.border
+            : "transparent"
+        Behavior on color { CAnim {} }
+        Behavior on border.color { CAnim {} }
 
         QslStateLayer {
             source: ma
@@ -106,7 +114,12 @@ Item {
         color: root.iconActive
             ? ThemeColors.primary
             : ThemeColors.primaryContainer
+        border.width: 1
+        border.color: root.iconActive
+            ? ThemeColors.night.borderAccent
+            : ThemeColors.night.border
         Behavior on color { CAnim {} }
+        Behavior on border.color { CAnim {} }
 
         Text {
             anchors.centerIn: parent

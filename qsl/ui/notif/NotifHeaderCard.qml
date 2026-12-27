@@ -39,7 +39,10 @@ Item {
             Layout.preferredHeight: 32
             visible: Layout.preferredWidth > 0
             radius: Size.rounding.full
-            color: "transparent"
+            color: ThemeColors.night.surfaceSlot
+            border.width: 1
+            border.color: backMa.containsMouse ? ThemeColors.night.borderAccent : ThemeColors.night.border
+            Behavior on border.color { CAnim {} }
 
             QslStateLayer { source: backMa; tint: ThemeColors.primary; accent: true }
 
@@ -49,10 +52,11 @@ Item {
 
             Text {
                 anchors.centerIn: parent
-                text: "\uf060"
-                font.family: Size.fontMono
-                font.pixelSize: Size.iconSize.md
-                color: ThemeColors.text
+                text: "arrow_back"
+                font.family: Size.fontIcon
+                font.pixelSize: Size.iconSize.lg
+                color: backMa.containsMouse ? ThemeColors.primary : ThemeColors.text
+                Behavior on color { CAnim {} }
             }
             MouseArea {
                 id: backMa
@@ -63,9 +67,20 @@ Item {
             }
         }
 
+        Rectangle {
+            Layout.preferredWidth: 3
+            Layout.preferredHeight: 14
+            radius: 1.5
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: ThemeColors.primary }
+                GradientStop { position: 1.0; color: ThemeColors.tertiary }
+            }
+        }
+
         Text {
             text: root.sharedState.currentApp === "" ? "通知中心" : root.sharedState.currentAppName
             color: ThemeColors.text
+            font.family: Size.fontSans
             font.pixelSize: Size.fontSize.titleMedium
             font.bold: true
             elide: Text.ElideRight
@@ -74,18 +89,26 @@ Item {
 
         // 免打扰
         Rectangle {
-            width: 32; height: 32
+            Layout.preferredWidth: 32
+            Layout.preferredHeight: 32
             radius: Size.rounding.full
-            color: "transparent"
+            color: Notification.dndEnabled ? ThemeColors.night.secondarySoft : ThemeColors.night.surfaceSlot
+            border.width: 1
+            border.color: Notification.dndEnabled
+                ? ThemeColors.withAlpha(ThemeColors.tertiary, 0.45)
+                : (dndMa.containsMouse ? ThemeColors.night.borderAccent : ThemeColors.night.border)
+            Behavior on color { CAnim {} }
+            Behavior on border.color { CAnim {} }
 
             QslStateLayer { source: dndMa; tint: ThemeColors.primary; accent: true }
 
             Text {
                 anchors.centerIn: parent
-                text: Notification.dndEnabled ? "\uf1f6" : "\uf0f3"
-                font.family: Size.fontMono
-                font.pixelSize: Size.iconSize.md
-                color: Notification.dndEnabled ? ThemeColors.secondary : ThemeColors.text
+                text: Notification.dndEnabled ? "notifications_off" : "notifications"
+                font.family: Size.fontIcon
+                font.pixelSize: Size.iconSize.lg
+                color: Notification.dndEnabled ? ThemeColors.tertiary : ThemeColors.text
+                Behavior on color { CAnim {} }
             }
             MouseArea {
                 id: dndMa
@@ -98,18 +121,24 @@ Item {
 
         // 清空
         Rectangle {
-            width: 32; height: 32
+            Layout.preferredWidth: 32
+            Layout.preferredHeight: 32
             radius: Size.rounding.full
-            color: "transparent"
+            color: ThemeColors.night.surfaceSlot
+            border.width: 1
+            border.color: (Notification.hasNotifications && clearMa.containsMouse)
+                ? ThemeColors.withAlpha(ThemeColors.error, 0.55)
+                : ThemeColors.night.border
+            Behavior on border.color { CAnim {} }
 
             // 破坏性操作，叠加色换成 error
             QslStateLayer { source: clearMa; tint: ThemeColors.error; accent: true }
 
             Text {
                 anchors.centerIn: parent
-                text: "\uf1f8"
-                font.family: Size.fontMono
-                font.pixelSize: Size.iconSize.md
+                text: "delete_sweep"
+                font.family: Size.fontIcon
+                font.pixelSize: Size.iconSize.lg
                 color: Notification.hasNotifications ? ThemeColors.error : ThemeColors.textMuted
                 opacity: Notification.hasNotifications ? 1 : 0.4
             }

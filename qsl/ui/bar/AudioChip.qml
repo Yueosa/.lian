@@ -18,15 +18,18 @@ Rectangle {
             expanded = true
     }
 
-    implicitHeight: 28
-    implicitWidth: expanded ? Math.ceil(layout.implicitWidth) + 14 : 28
+    implicitHeight: 24
+    implicitWidth: expanded ? Math.ceil(layout.implicitWidth) + 14 : 24
     radius: height / 2
     clip: true
-    color: ThemeColors.withAlpha(ThemeColors.text, 0.08)
+    color: ThemeColors.night.surface
+    border.width: 1
+    border.color: root.isHovered ? ThemeColors.night.borderAccent : ThemeColors.night.border
 
     Behavior on implicitWidth {
         Anim { type: Anim.SpatialFast }
     }
+    Behavior on border.color { CAnim {} }
 
     readonly property int sinkPct: Math.round((Volume.sinkMuted ? 0 : Volume.sinkVolume) * 100)
     readonly property int sourcePct: Math.round((Volume.sourceMuted ? 0 : Volume.sourceVolume) * 100)
@@ -35,7 +38,7 @@ Rectangle {
         id: layout
         anchors.verticalCenter: parent.verticalCenter
         anchors.left: parent.left
-        anchors.leftMargin: 7
+        anchors.leftMargin: 5
         spacing: Size.spacing.xs
 
         // —— 输出 ——
@@ -83,7 +86,7 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
             color: (Volume.sourceMuted || Volume.sourceVolume <= 0)
                 ? ThemeColors.error
-                : ThemeColors.secondary
+                : ThemeColors.tertiary
             text: Volume.sourceMuted ? "mic_off" : "mic"
             opacity: root.expanded ? 1 : 0
             Layout.preferredWidth: (root.expanded && Volume.hasSource)

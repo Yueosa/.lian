@@ -25,9 +25,23 @@ Rectangle {
             return ThemeColors.primary
         if (active)
             return ThemeColors.primaryContainer
-        return ThemeColors.surfaceContainerHigh
+        return ThemeColors.night.surfaceSlot
     }
+    gradient: primary ? playGrad : null
+    border.width: 1
+    border.color: (primary || active || ma.containsMouse)
+        ? ThemeColors.night.borderAccent
+        : ThemeColors.night.border
     opacity: enabled ? 1 : 0.35
+    Behavior on color { CAnim {} }
+    Behavior on border.color { CAnim {} }
+
+    Gradient {
+        id: playGrad
+        orientation: Gradient.Horizontal
+        GradientStop { position: 0.0; color: ThemeColors.primary }
+        GradientStop { position: 1.0; color: ThemeColors.tertiary }
+    }
 
     // 主键底色是实心 primary，叠加得用 on-primary 才看得见
     QslStateLayer {
@@ -40,8 +54,9 @@ Rectangle {
         anchors.centerIn: parent
         text: btn.glyph
         color: primary ? ThemeColors.primaryText : (active ? ThemeColors.primaryContainerText : ThemeColors.backgroundText)
-        font.family: Size.fontMono
-        font.pixelSize: primary ? Size.iconSize.lg : Size.iconSize.md
+        font.family: Size.fontIcon
+        font.pixelSize: primary ? Size.iconSize.xl : Size.iconSize.lg
+        font.variableAxes: ({ "FILL": primary ? 1 : 0, "opsz": 24 })
     }
     MouseArea {
         id: ma

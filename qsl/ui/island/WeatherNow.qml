@@ -11,6 +11,7 @@
 
 import QtQuick
 import QtQuick.Layouts
+import qs.Components
 import qs.data.state
 import qs.data.service
 
@@ -56,12 +57,11 @@ RowLayout {
         resetAnim.start()
     }
 
-    Rectangle {
+    QslCard {
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredWidth: 1
-        radius: Size.rounding.lg
-        color: ThemeColors.surfaceContainerHigh
+        hairline: true
 
         ColumnLayout {
             anchors.fill: parent
@@ -90,18 +90,25 @@ RowLayout {
                     }
                 }
 
-                Item {
-                    Layout.preferredWidth: 24
-                    Layout.preferredHeight: 24
+                Rectangle {
+                    Layout.preferredWidth: 26
+                    Layout.preferredHeight: 26
                     Layout.alignment: Qt.AlignVCenter
+                    radius: width / 2
+                    color: refreshMa.containsMouse ? ThemeColors.night.surfaceSlot : "transparent"
+                    border.width: 1
+                    border.color: refreshMa.containsMouse ? ThemeColors.night.borderAccent : "transparent"
+                    Behavior on color { CAnim {} }
+                    Behavior on border.color { CAnim {} }
 
                     Text {
                         id: refreshIcon
                         anchors.centerIn: parent
-                        text: "\uf021"
-                        font.family: Size.fontMono
+                        text: "refresh"
+                        font.family: Size.fontIcon
                         font.pixelSize: Size.iconSize.md
                         color: refreshMa.containsMouse ? ThemeColors.primary : ThemeColors.textMuted
+                        Behavior on color { CAnim {} }
 
                         // 装饰性/刷新动画，不走令牌（plan.md 白名单）
                         NumberAnimation {
@@ -253,7 +260,7 @@ RowLayout {
                                     x: Math.round(dayScale.ratio * (parent.width - width))
                                     color: ThemeColors.text
                                     border.width: 2
-                                    border.color: ThemeColors.surfaceContainerHigh
+                                    border.color: ThemeColors.night.surface
                                     Behavior on x {
                                         Anim {}
                                     }

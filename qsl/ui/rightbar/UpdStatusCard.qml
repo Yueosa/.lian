@@ -103,7 +103,7 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: Updates.loading ? 3 : 0
             radius: 2
-            color: ThemeColors.primaryContainer
+            color: ThemeColors.night.surfaceSlot
             clip: true
             opacity: Updates.loading ? 1 : 0
             Behavior on Layout.preferredHeight {
@@ -115,7 +115,11 @@ Item {
                 width: parent.width * 0.35
                 height: parent.height
                 radius: 2
-                color: ThemeColors.primary
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: ThemeColors.primary }
+                    GradientStop { position: 1.0; color: ThemeColors.tertiary }
+                }
                 visible: Updates.loading
 
                 // 装饰性/刷新动画，不走令牌（plan.md 白名单）
@@ -137,8 +141,10 @@ Item {
             Layout.fillWidth: true
             visible: !Updates.ok && !Updates.loading && Updates.errorAgo !== ""
             Layout.preferredHeight: visible ? 34 : 0
-            radius: Size.rounding.sm
+            radius: Size.rounding.md
             color: ThemeColors.errorContainer
+            border.width: 1
+            border.color: ThemeColors.withAlpha(ThemeColors.error, 0.4)
             clip: true
 
             RowLayout {

@@ -28,43 +28,37 @@ Item {
         anchors.rightMargin: 16
         spacing: Size.spacing.sm
 
-        RowLayout {
+        QslSectionHeader {
             Layout.fillWidth: true
-
-            Text {
-                text: "网络"
-                color: ThemeColors.text
-                font.pixelSize: Size.fontSize.titleSmall
-                font.bold: true
-            }
-            Item { Layout.fillWidth: true }
-            Text {
-                text: (Sysmon.netIface.length > 0 ? Sysmon.netIface + " · " : "")
-                    + "↓" + Sysmon.formatBytes(Sysmon.netDownBps)
-                    + " ↑" + Sysmon.formatBytes(Sysmon.netUpBps)
-                color: ThemeColors.textMuted
-                font.pixelSize: Size.fontSize.labelSmall
-                font.family: Size.fontMono
-            }
+            title: "网络"
+            note: (Sysmon.netIface.length > 0 ? Sysmon.netIface + " · " : "")
+                + "↓" + Sysmon.formatBytes(Sysmon.netDownBps)
+                + " ↑" + Sysmon.formatBytes(Sysmon.netUpBps)
         }
 
-        Item {
+        QslCard {
             Layout.fillWidth: true
-            Layout.preferredHeight: 48
+            Layout.preferredHeight: 54
+            radius: Size.rounding.md
 
-            Sparkline {
+            Item {
                 anchors.fill: parent
-                values: Sysmon.netDownHistory
-                overrideMax: Sysmon.netPeak
-                lineColor: ThemeColors.primary
-            }
-            Sparkline {
-                anchors.fill: parent
-                values: Sysmon.netUpHistory
-                overrideMax: Sysmon.netPeak
-                lineColor: ThemeColors.tertiary
-                fillOpacity: 0.10
-                opacity: 0.7
+                anchors.margins: 4
+
+                Sparkline {
+                    anchors.fill: parent
+                    values: Sysmon.netDownHistory
+                    overrideMax: Sysmon.netPeak
+                    lineColor: ThemeColors.primary
+                }
+                Sparkline {
+                    anchors.fill: parent
+                    values: Sysmon.netUpHistory
+                    overrideMax: Sysmon.netPeak
+                    lineColor: ThemeColors.tertiary
+                    fillOpacity: 0.10
+                    opacity: 0.7
+                }
             }
         }
     }

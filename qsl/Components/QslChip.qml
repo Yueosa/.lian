@@ -22,15 +22,20 @@ Rectangle {
     height: chipHeight
     radius: Size.rounding.full
     opacity: enabled ? 1 : 0.4
-    color: "transparent"
+    color: root.selected ? ThemeColors.primaryContainer : ThemeColors.night.surfaceSlot
+    border.width: 1
+    border.color: root.selected
+        ? ThemeColors.night.borderAccent
+        : (ma.containsMouse ? ThemeColors.night.borderStrong : ThemeColors.night.border)
+    Behavior on color { CAnim {} }
+    Behavior on border.color { CAnim {} }
 
     // 选中用强调色（这是"它被选中了"），悬停用中性色（这只是"鼠标在上面"）
     QslStateLayer {
         source: ma
-        active: root.enabled
-        selected: root.selected
-        tint: root.selected ? ThemeColors.primary : ThemeColors.text
-        accent: root.selected
+        active: root.enabled && !root.selected
+        tint: ThemeColors.text
+        accent: false
     }
 
     Row {
@@ -43,16 +48,18 @@ Rectangle {
             text: root.icon
             font.family: Size.fontIcon
             font.pixelSize: Size.iconSize.sm
-            color: root.selected ? ThemeColors.primary : ThemeColors.textMuted
+            color: root.selected ? ThemeColors.primaryContainerText : ThemeColors.textMuted
             anchors.verticalCenter: parent.verticalCenter
+            Behavior on color { CAnim {} }
         }
         Text {
             text: root.text
             font.family: Size.fontSans
             font.pixelSize: Size.fontSize.bodySmall
             font.bold: root.selected
-            color: root.selected ? ThemeColors.primary : ThemeColors.textMuted
+            color: root.selected ? ThemeColors.primaryContainerText : ThemeColors.textMuted
             anchors.verticalCenter: parent.verticalCenter
+            Behavior on color { CAnim {} }
         }
     }
 

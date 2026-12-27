@@ -85,19 +85,25 @@ Item {
                     anchors.fill: parent
                     radius: width / 2
                     visible: !cell.isAvatar
-                    color: cell.isArmed ? ThemeColors.error : "transparent"
-                    border.width: cell.selected ? 2 : 0
-                    border.color: ThemeColors.primary
+                    color: cell.isArmed
+                        ? ThemeColors.error
+                        : (cell.selected ? ThemeColors.primaryContainer : ThemeColors.night.surfaceSlot)
+                    border.width: cell.selected ? 1.5 : 1
+                    border.color: cell.isArmed
+                        ? ThemeColors.error
+                        : (cell.selected || ma.containsMouse
+                            ? ThemeColors.night.borderAccent
+                            : ThemeColors.night.border)
                     Behavior on color { CAnim {} }
+                    Behavior on border.color { CAnim {} }
 
                     // 待确认态已是实心红，不再叠。键盘选中和鼠标悬停都要出反馈：
                     // 这一排既能用方向键走，也能直接点
                     QslStateLayer {
                         source: ma
-                        active: !cell.isArmed
+                        active: !cell.isArmed && !cell.selected
                         tint: ThemeColors.primary
                         accent: true
-                        selected: cell.selected
                     }
                 }
 
@@ -107,7 +113,9 @@ Item {
                     text: cell.modelData.icon
                     font.family: Size.fontIcon
                     font.pixelSize: 22
-                    color: cell.isArmed ? ThemeColors.errorText : ThemeColors.text
+                    color: cell.isArmed
+                        ? ThemeColors.errorText
+                        : (cell.selected ? ThemeColors.primaryContainerText : ThemeColors.text)
                     Behavior on color { CAnim {} }
                 }
 
@@ -157,13 +165,13 @@ Item {
                 }
 
                 Rectangle {
-                    visible: cell.isAvatar && cell.selected
-                        && avatarImg.status === Image.Ready
+                    visible: cell.isAvatar && avatarImg.status === Image.Ready
                     anchors.fill: parent
                     radius: width / 2
                     color: "transparent"
-                    border.width: 2
-                    border.color: ThemeColors.primary
+                    border.width: cell.selected ? 2 : 1.5
+                    border.color: cell.selected ? ThemeColors.primary : ThemeColors.night.borderAccent
+                    Behavior on border.color { CAnim {} }
                 }
 
                 MouseArea {

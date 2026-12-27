@@ -24,8 +24,12 @@ Rectangle {
     Layout.fillWidth: true
     Layout.fillHeight: true
     radius: Size.rounding.md
-    color: ThemeColors.surfaceContainerHighest
+    color: ThemeColors.night.surface
+    border.width: 1
+    border.color: ThemeColors.night.border
     clip: true
+    Behavior on color { CAnim {} }
+    Behavior on border.color { CAnim {} }
 
     readonly property real ratio: maxValue > 0
         ? Math.max(0, Math.min(1, value / maxValue))
@@ -98,7 +102,7 @@ Rectangle {
                 x: Math.round(gauge.ratio * (track.width - width))
                 color: ThemeColors.text
                 border.width: 2
-                border.color: ThemeColors.surfaceContainerHighest
+                border.color: ThemeColors.night.surface
                 Behavior on x {
                     Anim {}
                 }

@@ -10,17 +10,15 @@ import qs.Components
 import qs.data.state
 import qs.data.service
 
-Rectangle {
+QslCard {
     id: overlay
 
     z: 20
     visible: Weather.searching
     width: 280
     height: searchCol.implicitHeight + 16
-    radius: Size.rounding.md
-    color: ThemeColors.surfaceContainerHighest
-    border.color: ThemeColors.outlineVariant
-    border.width: 1
+    radius: Size.rounding.lg
+    hairline: true
 
     // 页面点地名时调这个
     function toggle() {
@@ -47,8 +45,13 @@ Rectangle {
         Rectangle {
             width: parent.width
             height: 32
-            radius: Size.rounding.sm
-            color: ThemeColors.surfaceContainerLow
+            radius: Size.rounding.full
+            color: ThemeColors.night.surfaceSlot
+            border.width: 1
+            border.color: searchInput.activeFocus
+                ? ThemeColors.night.borderAccent
+                : ThemeColors.night.border
+            Behavior on border.color { CAnim {} }
 
             // 一个区能横跨十几公里、落在不同预报网格里，
             // 与其在同名候选里猜，不如直接把坐标喂进去（daemon 会反查地名）
@@ -101,8 +104,11 @@ Rectangle {
                 required property var modelData
                 width: searchCol.width
                 height: 28
-                radius: Size.rounding.sm
-                color: ThemeColors.surfaceContainerLow
+                radius: Size.rounding.md
+                color: ThemeColors.night.surfaceRaised
+                border.width: 1
+                border.color: geoMa.containsMouse ? ThemeColors.night.borderAccent : ThemeColors.night.border
+                Behavior on border.color { CAnim {} }
 
                 QslStateLayer {
                     source: geoMa

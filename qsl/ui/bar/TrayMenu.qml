@@ -138,12 +138,10 @@ PopupWindow {
             menuStack.remove(menuStack.count - 1, 1)
     }
 
-    Rectangle {
+    QslCard {
         anchors.fill: parent
-        color: ThemeColors.surfaceContainerHigh
-        radius: Size.rounding.md
-        border.width: 1
-        border.color: ThemeColors.outlineVariant
+        hairline: true
+        radius: Size.rounding.lg
         clip: true
 
         ColumnLayout {
@@ -206,8 +204,7 @@ PopupWindow {
                     anchors.bottom: parent.bottom
                     width: parent.width
                     height: 1
-                    color: ThemeColors.primary
-                    opacity: 0.2
+                    color: ThemeColors.night.divider
                 }
             }
 
@@ -278,8 +275,7 @@ PopupWindow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 1
                     visible: root.trayKey.length > 0
-                    color: ThemeColors.outlineVariant
-                    opacity: 0.5
+                    color: ThemeColors.night.divider
                     Layout.leftMargin: 8
                     Layout.rightMargin: 8
                     Layout.bottomMargin: 2
@@ -366,8 +362,7 @@ PopupWindow {
                                     anchors.centerIn: parent
                                     width: parent.width - 20
                                     height: 1
-                                    color: ThemeColors.outlineVariant
-                                    opacity: 0.5
+                                    color: ThemeColors.night.divider
                                 }
 
                                 RowLayout {

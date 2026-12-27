@@ -30,22 +30,18 @@ Item {
         anchors.rightMargin: 16
         spacing: Size.spacing.md
 
-        RowLayout {
+        QslSectionHeader {
             Layout.fillWidth: true
-            Text {
-                text: "快捷键"
-                color: ThemeColors.text
-                font.pixelSize: Size.fontSize.titleMedium
-                font.bold: true
-            }
-            Item { Layout.fillWidth: true }
+            title: "快捷键"
+            note: Hotkeys.groups.length > 0 ? (Hotkeys.groups.length + " 组") : ""
+
             Text {
                 visible: Hotkeys.error.length > 0
                 text: Hotkeys.error
                 color: ThemeColors.error
-                font.pixelSize: Size.fontSize.bodySmall
+                font.pixelSize: Size.fontSize.labelSmall
                 elide: Text.ElideRight
-                Layout.maximumWidth: 180
+                Layout.maximumWidth: 160
             }
         }
 

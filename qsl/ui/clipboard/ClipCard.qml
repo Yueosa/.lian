@@ -330,14 +330,37 @@ Item {
                     active: rowItem.row.type === "text"
                     visible: active
                     sourceComponent: Rectangle {
-                        radius: Size.rounding.md
+                        radius: Size.rounding.lg
                         color: rowItem.isCurrent
-                            ? ThemeColors.primary
-                            : ThemeColors.withAlpha(ThemeColors.surfaceContainerHighest, 0.35)
+                            ? ThemeColors.primaryContainer
+                            : ThemeColors.night.surface
+                        border.width: 1
+                        border.color: (rowItem.isCurrent || textHover.containsMouse)
+                            ? ThemeColors.night.borderAccent
+                            : ThemeColors.night.border
 
                         Behavior on color {
                             enabled: rowItem.s ? rowItem.s.animEnabled : false
                             CAnim {}
+                        }
+                        Behavior on border.color {
+                            enabled: rowItem.s ? rowItem.s.animEnabled : false
+                            CAnim {}
+                        }
+
+                        // 左侧主副双色竖标（对齐 AppListCard 与 YukiLog 选中态）
+                        Rectangle {
+                            visible: rowItem.isCurrent
+                            anchors.left: parent.left
+                            anchors.leftMargin: 5
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3
+                            height: Math.round(parent.height * 0.48)
+                            radius: 1.5
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: ThemeColors.primary }
+                                GradientStop { position: 1.0; color: ThemeColors.tertiary }
+                            }
                         }
 
                         MouseArea {
@@ -352,7 +375,7 @@ Item {
                         // 文件条目带前置图标 + 体积角标；纯文本沿用简洁单行样式
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 14
+                            anchors.leftMargin: 16
                             anchors.rightMargin: textHover.containsMouse ? 34 : 14
                             spacing: Size.spacing.xs
 
@@ -365,7 +388,7 @@ Item {
                                     ? "folder_copy" : "attach_file"
                                 font.family: Size.fontIcon
                                 font.pixelSize: Size.iconSize.md
-                                color: rowItem.isCurrent ? ThemeColors.primaryText : ThemeColors.primary
+                                color: rowItem.isCurrent ? ThemeColors.primaryContainerText : ThemeColors.primary
                             }
 
                             Text {
@@ -375,7 +398,7 @@ Item {
                                 maximumLineCount: 1
                                 textFormat: Text.PlainText
                                 text: parent.entry ? (parent.entry.preview || "") : ""
-                                color: rowItem.isCurrent ? ThemeColors.primaryText : ThemeColors.text
+                                color: rowItem.isCurrent ? ThemeColors.primaryContainerText : ThemeColors.text
                                 font.pixelSize: Size.fontSize.bodyMedium
                                 font.family: Size.fontSans
 
@@ -389,7 +412,7 @@ Item {
                                 visible: parent.isFiles && parent.entry && Number(parent.entry.size_bytes) > 0
                                 text: parent.entry ? root.formatSize(parent.entry.size_bytes) : ""
                                 color: rowItem.isCurrent
-                                    ? ThemeColors.withAlpha(ThemeColors.primaryText, 0.8)
+                                    ? ThemeColors.withAlpha(ThemeColors.primaryContainerText, 0.8)
                                     : ThemeColors.textMuted
                                 font.family: Size.fontMono
                                 font.pixelSize: Size.fontSize.labelSmall
@@ -406,7 +429,7 @@ Item {
                             text: "close"
                             font.family: Size.fontIcon
                             font.pixelSize: Size.iconSize.md
-                            color: rowItem.isCurrent ? ThemeColors.primaryText : ThemeColors.textMuted
+                            color: rowItem.isCurrent ? ThemeColors.primaryContainerText : ThemeColors.textMuted
 
                             MouseArea {
                                 anchors.fill: parent
@@ -622,112 +645,144 @@ Item {
     }
 
     // ============================================================
-    // 搜索条（贴卡片下沿，和 A 的搜索框同高）
+    // 搜索条（夜航内嵌聚焦胶囊，对齐 AppSearchCard）
     // ============================================================
-    RowLayout {
+    Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: root.searchH
-        anchors.leftMargin: 16
-        anchors.rightMargin: 16
-        spacing: Size.spacing.sm
+        anchors.leftMargin: 6
+        anchors.rightMargin: 6
+        anchors.bottomMargin: 6
+        height: root.searchH - 12
+        radius: Size.rounding.full
+        color: ThemeColors.night.surfaceSlot
+        border.width: 1
+        border.color: input.activeFocus ? ThemeColors.night.borderAccent : ThemeColors.night.border
+        Behavior on border.color { CAnim {} }
 
-        Text {
-            text: "content_paste"
-            font.family: Size.fontIcon
-            font.pixelSize: Size.iconSize.lg
-            color: ThemeColors.textMuted
+        Rectangle {
+            anchors.top: parent.top
+            anchors.topMargin: 1
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.max(0, parent.width * 0.52)
+            height: 1
+            opacity: input.activeFocus ? 0.78 : 0.0
+            Behavior on opacity { Anim { type: Anim.Effects } }
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0;  color: Qt.rgba(1, 1, 1, 0) }
+                GradientStop { position: 0.34; color: ThemeColors.night.hairlineStart }
+                GradientStop { position: 0.66; color: ThemeColors.night.hairlineEnd }
+                GradientStop { position: 1.0;  color: Qt.rgba(1, 1, 1, 0) }
+            }
         }
 
-        TextInput {
-            id: input
-            Layout.fillWidth: true
-            color: ThemeColors.text
-            font.pixelSize: Size.fontSize.bodyLarge
-            selectionColor: ThemeColors.primary
-            selectedTextColor: ThemeColors.primaryText
-            clip: true
-
-            // 焦点要自己抢：容器内容装在 RailContainer 的 Loader 里，而 Loader
-            // 自己就是一个 focus scope，声明 focus 传不到 keyScope 上去
-            // （详见 AppSearchCard 里那段）
-            focus: true
-            Component.onCompleted: Qt.callLater(input.forceActiveFocus)
-
-            Connections {
-                target: root.sharedState
-                function onFocusTickChanged() { Qt.callLater(input.forceActiveFocus) }
-            }
-
-            // 单向绑定 + onTextEdited 回写：onTextChanged 会被 reset() 的程序性
-            // 改写触发，容易绕成环
-            text: root.sharedState ? root.sharedState.query : ""
-            onTextEdited: root.sharedState.setQuery(text)
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 6
+            spacing: Size.spacing.sm
 
             Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "搜索剪贴板..."
-                color: ThemeColors.textMuted
-                font.pixelSize: Size.fontSize.titleMedium
-                visible: input.text.length === 0
+                text: "content_paste"
+                font.family: Size.fontIcon
+                font.pixelSize: Size.iconSize.lg
+                color: input.activeFocus ? ThemeColors.primary : ThemeColors.textMuted
+                Behavior on color { CAnim {} }
             }
 
-            Keys.onReturnPressed: (event) => {
-                root.sharedState.paste(); event.accepted = true
-            }
-            Keys.onEnterPressed: (event) => {
-                root.sharedState.paste(); event.accepted = true
-            }
-            Keys.onUpPressed: (event) => {
-                root.sharedState.move(-1); event.accepted = true
-            }
-            Keys.onDownPressed: (event) => {
-                root.sharedState.move(1); event.accepted = true
-            }
-            Keys.onLeftPressed: (event) => {
-                root.sharedState.moveSide(-1); event.accepted = true
-            }
-            Keys.onRightPressed: (event) => {
-                root.sharedState.moveSide(1); event.accepted = true
-            }
-            // Delete 删选中那条。抢这个键不亏：←→ 已经给了导航，文本光标动不了，
-            // 光标永远在末尾，Delete 在输入框里本来就没事干（能用的是 Backspace）
-            //
-            // **自动重复一律吞掉**：删除是不可逆的（cliphist 没有回收站），而键盘
-            // 重复是 ~30 次/秒 —— 按住三秒就是九十来条真删除。2026-09-05 就这么
-            // 丢过一整份历史。想连删就一下一下按
-            Keys.onDeletePressed: (event) => {
-                event.accepted = true
-                if (event.isAutoRepeat)
-                    return
-                root.sharedState.removeSelected()
-            }
-        }
+            TextInput {
+                id: input
+                Layout.fillWidth: true
+                color: ThemeColors.text
+                font.family: Size.fontSans
+                font.pixelSize: Size.fontSize.bodyMedium
+                selectionColor: ThemeColors.primary
+                selectedTextColor: ThemeColors.primaryText
+                clip: true
 
-        Text {
-            text: Clipboard.filtered.length + " 条"
-            color: ThemeColors.textMuted
-            font.pixelSize: Size.fontSize.labelSmall
-            visible: Clipboard.filtered.length > 0
-        }
+                focus: true
+                Component.onCompleted: Qt.callLater(input.forceActiveFocus)
 
-        // 清空搜索词（有词才露）
-        QslIconButton {
-            buttonSize: 30
-            iconSize: 17
-            icon: "close"
-            visible: input.text.length > 0
-            // 清空走共享状态，不直接改 input.text：直接改会打断上面那条绑定
-            onClicked: root.sharedState.setQuery("")
-        }
+                Connections {
+                    target: root.sharedState
+                    function onFocusTickChanged() { Qt.callLater(input.forceActiveFocus) }
+                }
 
-        // 清空整个历史
-        QslIconButton {
-            buttonSize: 30
-            iconSize: 17
-            icon: "delete"
-            onClicked: Clipboard.clear()
+                text: root.sharedState ? root.sharedState.query : ""
+                onTextEdited: root.sharedState.setQuery(text)
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "搜索剪贴板..."
+                    color: ThemeColors.textMuted
+                    font.family: Size.fontSans
+                    font.pixelSize: Size.fontSize.bodyMedium
+                    visible: input.text.length === 0
+                }
+
+                Keys.onReturnPressed: (event) => {
+                    root.sharedState.paste(); event.accepted = true
+                }
+                Keys.onEnterPressed: (event) => {
+                    root.sharedState.paste(); event.accepted = true
+                }
+                Keys.onUpPressed: (event) => {
+                    root.sharedState.move(-1); event.accepted = true
+                }
+                Keys.onDownPressed: (event) => {
+                    root.sharedState.move(1); event.accepted = true
+                }
+                Keys.onLeftPressed: (event) => {
+                    root.sharedState.moveSide(-1); event.accepted = true
+                }
+                Keys.onRightPressed: (event) => {
+                    root.sharedState.moveSide(1); event.accepted = true
+                }
+                Keys.onDeletePressed: (event) => {
+                    event.accepted = true
+                    if (event.isAutoRepeat)
+                        return
+                    root.sharedState.removeSelected()
+                }
+            }
+
+            Rectangle {
+                visible: Clipboard.filtered.length > 0
+                implicitWidth: clipCountTxt.implicitWidth + 12
+                implicitHeight: 20
+                radius: Size.rounding.full
+                color: ThemeColors.night.surface
+                border.width: 1
+                border.color: ThemeColors.night.border
+
+                Text {
+                    id: clipCountTxt
+                    anchors.centerIn: parent
+                    text: Clipboard.filtered.length + " 条"
+                    color: ThemeColors.textMuted
+                    font.family: Size.fontMono
+                    font.pixelSize: Size.fontSize.labelSmall
+                }
+            }
+
+            // 清空搜索词（有词才露）
+            QslIconButton {
+                buttonSize: 28
+                iconSize: Size.iconSize.md
+                icon: "close"
+                visible: input.text.length > 0
+                onClicked: root.sharedState.setQuery("")
+            }
+
+            // 清空整个历史
+            QslIconButton {
+                buttonSize: 28
+                iconSize: Size.iconSize.md
+                icon: "delete"
+                onClicked: Clipboard.clear()
+            }
         }
     }
 }

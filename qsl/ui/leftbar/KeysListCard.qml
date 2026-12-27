@@ -58,31 +58,47 @@ Item {
                 visible: modelData.kind === "item"
                 anchors.fill: parent
                 radius: Size.rounding.md
-                color: ThemeColors.surfaceContainerLow
+                color: ThemeColors.night.surface
+                border.width: 1
+                border.color: ThemeColors.night.border
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: Size.spacing.md
+                    anchors.leftMargin: Size.spacing.sm
                     anchors.rightMargin: Size.spacing.md
                     spacing: Size.spacing.md
 
-                    // 键位列按内容伸缩：IPC 组里 "rightbar open network"
-                    // 这种长串，固定 200 会被 elide 成没法复制的半截
-                    Text {
-                        Layout.preferredWidth: Math.min(Math.max(150, implicitWidth),
-                                                        parent.width * 0.55)
-                        text: modelData.keys || ""
-                        color: ThemeColors.primary
-                        font.pixelSize: Size.fontSize.titleSmall
-                        font.family: Size.fontMono
-                        font.bold: true
-                        elide: Text.ElideRight
+                    // 键位胶囊（kbd 质感，自动按内容伸缩）
+                    Rectangle {
+                        Layout.preferredWidth: Math.min(Math.max(128, keyComboTxt.implicitWidth + 18),
+                                                        parent.width * 0.56)
+                        Layout.preferredHeight: 28
+                        Layout.alignment: Qt.AlignVCenter
+                        radius: Size.rounding.sm
+                        color: ThemeColors.night.surfaceSlot
+                        border.width: 1
+                        border.color: ThemeColors.night.border
+
+                        Text {
+                            id: keyComboTxt
+                            anchors.fill: parent
+                            anchors.leftMargin: 9
+                            anchors.rightMargin: 9
+                            verticalAlignment: Text.AlignVCenter
+                            text: modelData.keys || ""
+                            color: ThemeColors.primary
+                            font.pixelSize: Size.fontSize.labelMedium
+                            font.family: Size.fontMono
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
                     }
                     Text {
                         Layout.fillWidth: true
                         text: modelData.desc || ""
                         color: ThemeColors.text
-                        font.pixelSize: Size.fontSize.bodyMedium
+                        font.family: Size.fontSans
+                        font.pixelSize: Size.fontSize.bodySmall
                         elide: Text.ElideRight
                     }
                 }

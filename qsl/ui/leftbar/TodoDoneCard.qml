@@ -7,6 +7,7 @@
 
 import QtQuick
 import QtQuick.Layouts
+import qs.Components
 import qs.data.state
 import qs.data.service
 
@@ -53,30 +54,12 @@ Item {
         spacing: Size.spacing.sm
 
         // 标题行 + 清空
-        RowLayout {
+        QslSectionHeader {
             Layout.fillWidth: true
-            Text {
-                text: "已完成 " + root.doneItems.length
-                font.pixelSize: Size.fontSize.labelMedium
-                font.bold: true
-                color: ThemeColors.text
-                Layout.alignment: Qt.AlignVCenter
-            }
-            Item { Layout.fillWidth: true }
-            Text {
-                text: "清空"
-                color: clearMa.containsMouse ? ThemeColors.error : ThemeColors.textMuted
-                font.pixelSize: Size.fontSize.labelSmall
-                Layout.alignment: Qt.AlignVCenter
-                MouseArea {
-                    id: clearMa
-                    anchors.fill: parent
-                    anchors.margins: -6
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: Todo.clearDone()
-                }
-            }
+            title: "已完成"
+            note: String(root.doneItems.length)
+            action: "清空"
+            onActionClicked: Todo.clearDone()
         }
 
         ListView {

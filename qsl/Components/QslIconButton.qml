@@ -19,11 +19,17 @@ Rectangle {
     height: buttonSize
     radius: Size.rounding.full
     opacity: enabled ? 1 : 0.35
-    color: "transparent"
+    color: ma.containsMouse ? ThemeColors.night.surfaceSlot : "transparent"
+    border.width: 1
+    border.color: ma.containsMouse ? ThemeColors.night.borderAccent : "transparent"
+    Behavior on color { CAnim {} }
+    Behavior on border.color { CAnim {} }
 
     QslStateLayer {
         source: ma
         active: root.enabled
+        tint: ThemeColors.primary
+        accent: true
     }
 
     Text {
@@ -32,7 +38,8 @@ Rectangle {
         text: root.icon
         font.family: Size.fontIcon
         font.pixelSize: root.iconSize
-        color: root.busy ? ThemeColors.primary : ThemeColors.textMuted
+        color: (root.busy || ma.containsMouse) ? ThemeColors.primary : ThemeColors.textMuted
+        Behavior on color { CAnim {} }
 
         // 装饰性/刷新动画，不走令牌（plan.md 白名单）
         RotationAnimator on rotation {

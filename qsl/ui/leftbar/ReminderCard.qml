@@ -163,9 +163,14 @@ Item {
         // ---- 表单 ----
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
-            radius: Size.rounding.sm
-            color: ThemeColors.surfaceContainerHigh
+            Layout.preferredHeight: 42
+            radius: Size.rounding.md
+            color: ThemeColors.night.surfaceSlot
+            border.width: 1
+            border.color: (titleInput.activeFocus || timeInput.activeFocus || dateInput.activeFocus)
+                ? ThemeColors.night.borderAccent
+                : ThemeColors.night.border
+            Behavior on border.color { CAnim {} }
 
             RowLayout {
                 anchors.fill: parent
@@ -276,31 +281,21 @@ Item {
             }
         }
 
-        // ---- 档位芯片 ----
-        RowLayout {
+        // ---- 档位分段胶囊 ----
+        QslSegmented {
             Layout.fillWidth: true
-            spacing: Size.spacing.xs
-
-            QslChip {
-                text: "一次性"
-                chipHeight: 32
-                selected: root.formMode === "once"
-                onClicked: root.formMode = "once"
+            barHeight: 34
+            fillWidth: true
+            items: [
+                { id: "once",  label: "一次性" },
+                { id: "daily", label: "每天" },
+                { id: "date",  label: "指定日期" }
+            ]
+            currentIndex: root.formMode === "daily" ? 1 : (root.formMode === "date" ? 2 : 0)
+            onActivated: (idx, itemId) => {
+                if (itemId.length > 0)
+                    root.formMode = itemId
             }
-            QslChip {
-                text: "每天"
-                chipHeight: 32
-                selected: root.formMode === "daily"
-                onClicked: root.formMode = "daily"
-            }
-            QslChip {
-                text: "指定日期"
-                chipHeight: 32
-                selected: root.formMode === "date"
-                onClicked: root.formMode = "date"
-            }
-
-            Item { Layout.fillWidth: true }
         }
 
         // ---- 校验/异常提示：独占一行、整宽换行（原来塞在芯片行右边
@@ -344,9 +339,13 @@ Item {
                     radius: Size.rounding.md
                     // 编辑中的行亮一档：表单正在改的就是它
                     color: rowRoot.editing
-                        ? ThemeColors.surfaceContainerHigh : ThemeColors.surfaceContainerLow
-                    border.width: rowRoot.editing ? 1 : 0
-                    border.color: ThemeColors.withAlpha(ThemeColors.primary, 0.5)
+                        ? ThemeColors.primaryContainer : ThemeColors.night.surface
+                    border.width: 1
+                    border.color: (rowRoot.editing || rowMa.containsMouse)
+                        ? ThemeColors.night.borderAccent
+                        : ThemeColors.night.border
+                    Behavior on color { CAnim {} }
+                    Behavior on border.color { CAnim {} }
 
                     readonly property bool editing:
                         root.editingId === modelData.id

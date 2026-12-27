@@ -218,16 +218,18 @@ FocusScope {
             implicitWidth: segRow.implicitWidth + 6
             implicitHeight: 26
             radius: Size.rounding.full
-            color: ThemeColors.surfaceContainerHigh
+            color: ThemeColors.night.surfaceSlot
             border.width: 1
-            border.color: ThemeColors.outlineVariant
+            border.color: ThemeColors.night.border
 
-            // M3 弹性滑块：在「本屏」与「全部屏幕」之间丝滑滑动
+            // 弹性滑块：在「本屏」与「全部屏幕」之间丝滑滑动
             Rectangle {
                 y: 2
                 height: parent.height - 4
                 radius: Size.rounding.full
                 color: ThemeColors.primaryContainer
+                border.width: 1
+                border.color: ThemeColors.night.borderAccent
                 x: segRow.x + (root.showAllScreens ? segAll.x : segOne.x)
                 width: root.showAllScreens ? segAll.width : segOne.width
                 Behavior on x { Anim { type: Anim.SpatialFast } }
@@ -470,14 +472,34 @@ FocusScope {
 
                         Rectangle {
                             anchors.fill: parent
-                            radius: Size.rounding.md
+                            radius: Size.rounding.lg
                             color: card.focused
                                 ? ThemeColors.primaryContainer
-                                : ThemeColors.surfaceContainerHigh
-                            border.width: card.focused ? 2 : 1
+                                : ThemeColors.night.surface
+                            border.width: card.focused ? 1.5 : 1
                             border.color: card.focused
                                 ? ThemeColors.primary
-                                : ThemeColors.outlineVariant
+                                : ThemeColors.night.border
+                            Behavior on color { CAnim {} }
+                            Behavior on border.color { CAnim {} }
+
+                            Rectangle {
+                                visible: card.focused
+                                anchors.top: parent.top
+                                anchors.topMargin: 1
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: Math.max(0, parent.width * 0.56)
+                                height: 1
+                                z: 5
+                                opacity: 0.85
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0;  color: Qt.rgba(1, 1, 1, 0) }
+                                    GradientStop { position: 0.34; color: ThemeColors.night.hairlineStart }
+                                    GradientStop { position: 0.66; color: ThemeColors.night.hairlineEnd }
+                                    GradientStop { position: 1.0;  color: Qt.rgba(1, 1, 1, 0) }
+                                }
+                            }
                         }
 
                         Item {

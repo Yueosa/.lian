@@ -9,6 +9,7 @@
 
 import QtQuick
 import QtQuick.Layouts
+import qs.Components
 import qs.data.state
 import qs.data.service
 
@@ -28,53 +29,16 @@ RowLayout {
     opacity: shown ? 1 : 0
     Behavior on opacity { Anim { type: Anim.EffectsSlow } }
 
-    Row {
-        spacing: 4
-
-        Rectangle {
-            width: 96
-            height: 34
-            color: bar.hourly ? ThemeColors.primary : ThemeColors.surfaceContainerHighest
-            topLeftRadius: 17
-            bottomLeftRadius: 17
-            topRightRadius: bar.hourly ? 17 : 6
-            bottomRightRadius: bar.hourly ? 17 : 6
-            Behavior on color { CAnim {} }
-
-            Text {
-                anchors.centerIn: parent
-                text: "12 Hrs"
-                font.family: Size.fontSans
-                font.bold: true
-                font.pixelSize: Size.fontSize.labelMedium
-                color: bar.hourly ? ThemeColors.primaryText : ThemeColors.textMuted
-            }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: bar.pick(true)
-            }
-        }
-
-        Rectangle {
-            width: 96
-            height: 34
-            color: !bar.hourly ? ThemeColors.primary : ThemeColors.surfaceContainerHighest
-            topRightRadius: 17
-            bottomRightRadius: 17
-            topLeftRadius: !bar.hourly ? 17 : 6
-            bottomLeftRadius: !bar.hourly ? 17 : 6
-            Behavior on color { CAnim {} }
-
-            Text {
-                anchors.centerIn: parent
-                text: "7 Days"
-                font.family: Size.fontSans
-                font.bold: true
-                font.pixelSize: Size.fontSize.labelMedium
-                color: !bar.hourly ? ThemeColors.primaryText : ThemeColors.textMuted
-            }
-            MouseArea { anchors.fill: parent; onClicked: bar.pick(false) }
-        }
+    QslSegmented {
+        Layout.preferredWidth: 214
+        barHeight: 34
+        fillWidth: true
+        items: [
+            { id: "hourly", label: "12 小时", icon: "schedule" },
+            { id: "daily",  label: "7 天",   icon: "calendar_month" }
+        ]
+        currentIndex: bar.hourly ? 0 : 1
+        onActivated: (idx) => bar.pick(idx === 0)
     }
 
     Item { Layout.fillWidth: true }
@@ -98,8 +62,8 @@ RowLayout {
             spacing: 6
 
             Text {
-                text: "\uf73d"
-                font.family: Size.fontMono
+                text: "water_drop"
+                font.family: Size.fontIcon
                 font.pixelSize: Size.iconSize.md
                 color: ThemeColors.secondary
             }

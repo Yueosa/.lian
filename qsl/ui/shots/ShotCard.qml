@@ -160,72 +160,41 @@ FocusScope {
             Layout.fillWidth: true
             spacing: Size.spacing.sm
 
-            Rectangle {
+            QslSegmented {
                 id: kindTrack
-                implicitWidth: kindRow.implicitWidth + 6
-                implicitHeight: 30
-                radius: Size.rounding.full
-                color: ThemeColors.surfaceContainerHigh
-                border.width: 1
-                border.color: ThemeColors.outlineVariant
-
-                Row {
-                    id: kindRow
-                    anchors.centerIn: parent
-                    spacing: 2
-
-                    Repeater {
-                        model: [
-                            { id: "all", label: "全部" },
-                            { id: "bundle", label: "多屏包" },
-                            { id: "region", label: "区域" },
-                            { id: "stitch", label: "拼图" }
-                        ]
-
-                        Rectangle {
-                            required property var modelData
-                            readonly property bool active: Shots.kindFilter === modelData.id
-                            width: kLbl.implicitWidth + 16
-                            height: 24
-                            radius: Size.rounding.full
-                            color: active ? ThemeColors.primaryContainer : "transparent"
-                            Behavior on color { CAnim {} }
-
-                            Text {
-                                id: kLbl
-                                anchors.centerIn: parent
-                                text: modelData.label
-                                font.family: Size.fontSans
-                                font.pixelSize: Size.fontSize.labelSmall
-                                font.bold: active
-                                color: active
-                                    ? ThemeColors.primaryContainerText
-                                    : ThemeColors.textMuted
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    Shots.setKind(modelData.id)
-                                    root.forceActiveFocus()
-                                }
-                            }
-                        }
-                    }
+                barHeight: 32
+                fillWidth: false
+                showHairline: false
+                items: [
+                    { id: "all",    label: "全部" },
+                    { id: "bundle", label: "多屏包" },
+                    { id: "region", label: "区域" },
+                    { id: "stitch", label: "拼图" }
+                ]
+                currentIndex: Shots.kindFilter === "bundle" ? 1
+                    : (Shots.kindFilter === "region" ? 2
+                        : (Shots.kindFilter === "stitch" ? 3 : 0))
+                onActivated: (idx, itemId) => {
+                    if (itemId.length > 0)
+                        Shots.setKind(itemId)
+                    root.forceActiveFocus()
                 }
             }
 
             Rectangle {
                 visible: (Shots.months || []).length > 0
                 implicitWidth: mRow.implicitWidth + 16
-                implicitHeight: 30
+                implicitHeight: 32
                 radius: Size.rounding.full
                 color: Shots.monthFilter !== "all"
                     ? ThemeColors.primaryContainer
-                    : ThemeColors.surfaceContainerHigh
+                    : ThemeColors.night.surfaceSlot
                 border.width: 1
-                border.color: ThemeColors.outlineVariant
+                border.color: Shots.monthFilter !== "all"
+                    ? ThemeColors.night.borderAccent
+                    : ThemeColors.night.border
+                Behavior on color { CAnim {} }
+                Behavior on border.color { CAnim {} }
 
                 Row {
                     id: mRow
@@ -317,12 +286,10 @@ FocusScope {
             spacing: Size.spacing.md
 
             // 左栏：虚拟化分页缩略图网格
-            Rectangle {
+            QslCard {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumWidth: 280
-                radius: Size.rounding.lg
-                color: ThemeColors.surfaceContainerLow
                 clip: true
 
                 // 网格所有缩略图格共享同一份圆角遮罩纹理（仅 1 张 FBO，消除每格独立 mask 纹理开销）
@@ -654,14 +621,13 @@ FocusScope {
             }
 
             // 右栏：选中详情与多屏拓扑拼图台
-            Rectangle {
+            QslCard {
                 id: inspector
                 Layout.fillHeight: true
                 Layout.preferredWidth: 320
                 Layout.minimumWidth: 260
                 Layout.maximumWidth: 360
-                radius: Size.rounding.lg
-                color: ThemeColors.surfaceContainerLow
+                hairline: true
 
                 readonly property var cur: root.sharedState ? root.sharedState.selectedItem : null
                 readonly property bool isBundle: !!(cur && Array.isArray(cur.outputs) && cur.outputs.length > 1)
@@ -679,9 +645,9 @@ FocusScope {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 196
                         radius: Size.rounding.md
-                        color: ThemeColors.surfaceContainerHigh
+                        color: ThemeColors.night.surfaceSlot
                         border.width: 1
-                        border.color: ThemeColors.outlineVariant
+                        border.color: ThemeColors.night.border
                         clip: true
 
                         readonly property var bounds: {

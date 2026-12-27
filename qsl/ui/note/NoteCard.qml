@@ -215,10 +215,15 @@ Item {
             }
 
             // 新建（固定 32×32，热区严格等于自身——TodoRow 的误触教训）
-            Item {
+            Rectangle {
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
                 Layout.alignment: Qt.AlignVCenter
+                radius: Size.rounding.full
+                color: ThemeColors.night.surfaceSlot
+                border.width: 1
+                border.color: addMa.containsMouse ? ThemeColors.night.borderAccent : ThemeColors.night.border
+                Behavior on border.color { CAnim {} }
 
                 Text {
                     anchors.centerIn: parent
@@ -243,11 +248,18 @@ Item {
             }
 
             // 删除当前（悬停转 error 色）
-            Item {
+            Rectangle {
                 visible: root.activeNote !== null
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
                 Layout.alignment: Qt.AlignVCenter
+                radius: Size.rounding.full
+                color: ThemeColors.night.surfaceSlot
+                border.width: 1
+                border.color: delMa.containsMouse
+                    ? ThemeColors.withAlpha(ThemeColors.error, 0.55)
+                    : ThemeColors.night.border
+                Behavior on border.color { CAnim {} }
 
                 Text {
                     anchors.centerIn: parent
@@ -276,12 +288,13 @@ Item {
         // ---- 标题（有背景，观感同正文输入区）----
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
+            Layout.preferredHeight: 38
             visible: root.activeNote !== null
-            radius: Size.rounding.sm
-            color: ThemeColors.surfaceContainerHigh
-            border.width: titleInput.activeFocus ? Style.border.width : 0
-            border.color: ThemeColors.withAlpha(ThemeColors.primary, 0.5)
+            radius: Size.rounding.md
+            color: ThemeColors.night.surfaceSlot
+            border.width: 1
+            border.color: titleInput.activeFocus ? ThemeColors.night.borderAccent : ThemeColors.night.border
+            Behavior on border.color { CAnim {} }
 
             TextInput {
                 id: titleInput
@@ -346,10 +359,11 @@ Item {
                 ? Math.min(260, Math.max(120, bodyEdit.contentHeight + 16))
                 : 0
             visible: root.activeNote !== null
-            radius: Size.rounding.sm
-            color: ThemeColors.surfaceContainerHigh
-            border.width: bodyEdit.activeFocus ? Style.border.width : 0
-            border.color: ThemeColors.withAlpha(ThemeColors.primary, 0.5)
+            radius: Size.rounding.md
+            color: ThemeColors.night.surfaceSlot
+            border.width: 1
+            border.color: bodyEdit.activeFocus ? ThemeColors.night.borderAccent : ThemeColors.night.border
+            Behavior on border.color { CAnim {} }
 
             // 正文超上限要能滚。QQC2 的 TextArea **自己不带滚动**：Basic 样式的
             // TextArea.qml 只是一个 T.TextArea，里面没有 Flickable，官方文档也写

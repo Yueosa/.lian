@@ -26,8 +26,12 @@ Rectangle {
     Layout.fillWidth: true
     Layout.fillHeight: true
     radius: Size.rounding.md
-    color: ThemeColors.surfaceContainerHighest
+    color: ThemeColors.night.surface
+    border.width: 1
+    border.color: ThemeColors.night.border
     clip: true
+    Behavior on color { CAnim {} }
+    Behavior on border.color { CAnim {} }
 
     // 一个 Rectangle，无渐变无 shader，不额外占显存
     Rectangle {

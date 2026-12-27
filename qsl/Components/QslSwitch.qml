@@ -27,11 +27,19 @@ Item {
         id: track
         anchors.fill: parent
         radius: height / 2
-        color: root.checked ? ThemeColors.primary : ThemeColors.surfaceContainerHighest
-        border.width: root.checked ? 0 : Math.max(1, Math.round(2 * root.s))
-        border.color: ThemeColors.outline
+        color: root.checked ? ThemeColors.primary : ThemeColors.night.surfaceSlot
+        gradient: root.checked ? onGrad : null
+        border.width: 1
+        border.color: root.checked ? ThemeColors.night.borderAccent : ThemeColors.night.borderStrong
         Behavior on color { CAnim {} }
         Behavior on border.color { CAnim {} }
+
+        Gradient {
+            id: onGrad
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: ThemeColors.primary }
+            GradientStop { position: 1.0; color: ThemeColors.tertiary }
+        }
     }
 
     Rectangle {

@@ -25,7 +25,9 @@ Rectangle {
     Layout.fillWidth: true
     Layout.fillHeight: true
     radius: hourly ? Size.rounding.lg : 0
-    color: hourly ? ThemeColors.surfaceContainerHigh : "transparent"
+    color: hourly ? ThemeColors.night.surface : "transparent"
+    border.width: hourly ? 1 : 0
+    border.color: ThemeColors.night.border
     clip: true
 
     opacity: shown ? 1 : 0
@@ -35,6 +37,7 @@ Rectangle {
     }
     Behavior on opacity { Anim { type: Anim.EffectsSlow } }
     Behavior on color { CAnim {} }
+    Behavior on border.color { CAnim {} }
 
     function repaintHourly() {
         if (hourlyCanvas.available)

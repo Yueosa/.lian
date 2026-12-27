@@ -103,7 +103,9 @@ Item {
                         Layout.preferredWidth: 40
                         Layout.preferredHeight: 40
                         radius: Size.rounding.md
-                        color: ThemeColors.background
+                        color: ThemeColors.night.surface
+                        border.width: 1
+                        border.color: ThemeColors.night.border
                         clip: true
 
                         Image {
@@ -124,9 +126,9 @@ Item {
 
                         Text {
                             anchors.centerIn: parent
-                            text: "\uf0f3"
+                            text: "notifications"
                             visible: !iconImage.visible
-                            font.family: Size.fontMono
+                            font.family: Size.fontIcon
                             font.pixelSize: Size.iconSize.lg
                             color: row.titleColor
                         }
@@ -167,6 +169,13 @@ Item {
                     height: 2
                     radius: 1
                     color: row.accent
+                    gradient: row.isIslandEvent ? null : toastProgGrad
+                    Gradient {
+                        id: toastProgGrad
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: ThemeColors.primary }
+                        GradientStop { position: 1.0; color: ThemeColors.tertiary }
+                    }
                     // 满宽取稳定值 notifW 扣两层固定缩进（notifLoader 左右 margin
                     // 各 10 + 进度条自身再缩 20）。不能用 row.width：首条 toast
                     // 到达时岛正从收起态 morph 到 notifW，row.width 还是中间值，

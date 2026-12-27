@@ -23,20 +23,30 @@ Item {
         anchors.rightMargin: 6
         spacing: Size.spacing.md
 
-        // 图标：实心 alarm（FILL 轴，同 TodoTabsCard 星标的用法）
-        Text {
+        // 图标徽章：柔和主色底 + 1px 边框 + 实心 alarm
+        Rectangle {
+            width: 38
+            height: 38
+            radius: Size.rounding.full
             anchors.verticalCenter: parent.verticalCenter
-            text: "alarm"
-            font.family: Size.fontIcon
-            font.pixelSize: Size.iconSize.xxl
-            font.variableAxes: ({ "opsz": Size.iconSize.xxl, "FILL": 1 })
-            color: ThemeColors.primary
+            color: ThemeColors.night.accentSoft
+            border.width: 1
+            border.color: ThemeColors.night.borderAccent
+
+            Text {
+                anchors.centerIn: parent
+                text: "alarm"
+                font.family: Size.fontIcon
+                font.pixelSize: Size.iconSize.xl
+                font.variableAxes: ({ "opsz": Size.iconSize.xl, "FILL": 1 })
+                color: ThemeColors.primary
+            }
         }
 
         // 标题
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - 26 - Size.spacing.md - rightCol.width - Size.spacing.md
+            width: parent.width - 38 - Size.spacing.md - rightCol.width - Size.spacing.md
             spacing: 2
 
             Text {
@@ -65,24 +75,37 @@ Item {
         Column {
             id: rightCol
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 2
+            spacing: 4
 
-            Text {
+            Rectangle {
                 anchors.right: parent.right
-                text: (root.item && root.item.mode === "daily" ? "每天 " : "")
-                    + (root.item ? root.item.at : "")
-                color: ThemeColors.primary
-                font.family: Size.fontMono
-                font.pixelSize: Size.fontSize.bodyMedium
+                implicitWidth: atTxt.implicitWidth + 14
+                implicitHeight: 24
+                radius: Size.rounding.full
+                color: ThemeColors.night.surfaceSlot
+                border.width: 1
+                border.color: ThemeColors.night.border
+
+                Text {
+                    id: atTxt
+                    anchors.centerIn: parent
+                    text: (root.item && root.item.mode === "daily" ? "每天 " : "")
+                        + (root.item ? root.item.at : "")
+                    color: ThemeColors.primary
+                    font.family: Size.fontMono
+                    font.pixelSize: Size.fontSize.labelMedium
+                    font.bold: true
+                }
             }
 
             Text {
                 anchors.right: parent.right
                 visible: Island.reminderCount > 1
                 text: "还有 " + (Island.reminderCount - 1) + " 条"
-                color: ThemeColors.textMuted
+                color: ThemeColors.tertiary
                 font.family: Size.fontSans
                 font.pixelSize: Size.fontSize.labelSmall
+                font.bold: true
             }
         }
     }

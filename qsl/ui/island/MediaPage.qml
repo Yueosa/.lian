@@ -88,9 +88,9 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "\uf001"
+            text: "music_note"
             color: ThemeColors.textMuted
-            font.family: Size.fontMono
+            font.family: Size.fontIcon
             font.pixelSize: 48
         }
         Text {
@@ -169,6 +169,15 @@ Item {
                     font.family: Size.fontMono
                     font.pixelSize: 56
                 }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: artBox.radius
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Media.playing ? ThemeColors.night.borderAccent : ThemeColors.night.border
+                    Behavior on border.color { CAnim {} }
+                }
             }
 
             Text {
@@ -228,26 +237,26 @@ Item {
                 spacing: 10
 
                 MediaCtrlBtn {
-                    glyph: "\uf074"
+                    glyph: "shuffle"
                     active: Media.shuffleOn
                     enabled: Media.shuffleOk
                     onTriggered: Media.toggleShuffle()
                 }
                 MediaCtrlBtn {
-                    glyph: "\uf048"
+                    glyph: "skip_previous"
                     onTriggered: Media.previousTrack()
                 }
                 MediaCtrlBtn {
-                    glyph: Media.playing ? "\uf04c" : "\uf04b"
+                    glyph: Media.playing ? "pause" : "play_arrow"
                     primary: true
                     onTriggered: Media.playPause()
                 }
                 MediaCtrlBtn {
-                    glyph: "\uf051"
+                    glyph: "skip_next"
                     onTriggered: Media.nextTrack()
                 }
                 MediaCtrlBtn {
-                    glyph: Media.loopOne ? "\uf021" : "\uf079"
+                    glyph: Media.loopOne ? "repeat_one" : "repeat"
                     active: Media.loopOn
                     enabled: Media.loopOk
                     onTriggered: Media.cycleLoop()

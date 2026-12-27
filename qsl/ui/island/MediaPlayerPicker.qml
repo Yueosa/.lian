@@ -42,11 +42,14 @@ Item {
         anchors.top: parent.top
         height: parent.height
         radius: Size.rounding.full
-        color: ThemeColors.surfaceContainerHigh
+        color: ThemeColors.night.surfaceSlot
+        border.width: 1
+        border.color: (playerPicker.expanded || playerChipMa.containsMouse)
+            ? ThemeColors.night.borderAccent
+            : ThemeColors.night.border
 
-        Behavior on color {
-            CAnim {}
-        }
+        Behavior on color { CAnim {} }
+        Behavior on border.color { CAnim {} }
 
         // 展开时保持强调态：「这一列是开着的」不随鼠标走
         QslStateLayer {
@@ -77,10 +80,10 @@ Item {
                 elide: Text.ElideRight
             }
             Text {
-                text: playerPicker.expanded ? "\uf077" : "\uf078"
+                text: playerPicker.expanded ? "expand_less" : "expand_more"
                 color: ThemeColors.primary
-                font.family: Size.fontMono
-                font.pixelSize: Size.iconSize.xs
+                font.family: Size.fontIcon
+                font.pixelSize: Size.iconSize.md
             }
         }
 
@@ -108,13 +111,16 @@ Item {
                 required property var modelData
                 width: playerPicker.width
                 height: 28
-                radius: Size.rounding.sm
+                radius: Size.rounding.md
                 // 底色必须是不透明的：这一列浮在歌词上面，半透明会透字
                 color: modelData === Media.active
-                    ? ThemeColors.primary
-                    : ThemeColors.surfaceContainerHigh
+                    ? ThemeColors.primaryContainer
+                    : ThemeColors.night.surface
+                border.width: 1
+                border.color: modelData === Media.active
+                    ? ThemeColors.night.borderAccent
+                    : ThemeColors.night.border
 
-                // 当前项已经是实心 primary，再叠一层只会把上面的字糊掉
                 QslStateLayer {
                     source: rowMa
                     active: modelData !== Media.active
@@ -125,7 +131,7 @@ Item {
                     anchors.leftMargin: 10
                     anchors.rightMargin: 10
                     text: Media.getIdentityIcon(modelData) + "  " + Media.getIdentity(modelData)
-                    color: modelData === Media.active ? ThemeColors.primaryText : ThemeColors.backgroundText
+                    color: modelData === Media.active ? ThemeColors.primaryContainerText : ThemeColors.backgroundText
                     font.family: Size.fontSans
                     font.pixelSize: Size.fontSize.labelSmall
                     font.bold: modelData === Media.active

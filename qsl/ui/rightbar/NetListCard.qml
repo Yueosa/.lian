@@ -220,7 +220,12 @@ Item {
                     implicitWidth: forgetLbl.implicitWidth + Size.spacing.md
                     implicitHeight: 24
                     radius: Size.rounding.full
-                    color: "transparent"
+                    color: ThemeColors.night.surfaceSlot
+                    border.width: 1
+                    border.color: forgetMa.containsMouse
+                        ? ThemeColors.withAlpha(ThemeColors.error, 0.55)
+                        : ThemeColors.night.border
+                    Behavior on border.color { CAnim {} }
 
                     // 破坏性操作，叠加色换成 error
                     QslStateLayer { source: forgetMa; tint: ThemeColors.error; accent: true }
@@ -255,11 +260,11 @@ Item {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 40
                             radius: Size.rounding.md
-                            color: ThemeColors.withAlpha(ThemeColors.surface, 0.9)
-                            border.width: passInput.activeFocus ? 2 : 1
+                            color: ThemeColors.night.surfaceSlot
+                            border.width: 1
                             border.color: passInput.activeFocus
-                                ? ThemeColors.primary
-                                : ThemeColors.outlineVariant
+                                ? ThemeColors.night.borderAccent
+                                : ThemeColors.night.border
                             Behavior on border.color { CAnim {} }
 
                             TextInput {

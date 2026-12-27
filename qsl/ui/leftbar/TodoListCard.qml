@@ -73,12 +73,13 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             height: 44
-            radius: Size.rounding.sm
-            color: ThemeColors.surfaceContainerHigh
-            border.width: inputField.activeFocus ? 2 : Style.border.width
+            radius: Size.rounding.md
+            color: ThemeColors.night.surfaceSlot
+            border.width: 1
             border.color: inputField.activeFocus
-                ? ThemeColors.primary
-                : ThemeColors.withAlpha(ThemeColors.outlineVariant, Style.border.opacity)
+                ? ThemeColors.night.borderAccent
+                : ThemeColors.night.border
+            Behavior on border.color { CAnim {} }
 
             RowLayout {
                 anchors.fill: parent
@@ -128,14 +129,17 @@ Item {
                             required property int index
                             readonly property bool selected: root._inputPriority === index
                             width: 28; height: 24
-                            radius: Size.rounding.xs
+                            radius: Size.rounding.full
                             color: selected
                                 ? ThemeColors.primaryContainer
                                 : "transparent"
+                            border.width: selected ? 1 : 0
+                            border.color: ThemeColors.night.borderAccent
                             Text {
                                 anchors.centerIn: parent
                                 text: modelData
                                 color: selected ? ThemeColors.primaryContainerText : ThemeColors.textMuted
+                                font.family: Size.fontMono
                                 font.pixelSize: Size.fontSize.labelSmall
                                 font.bold: selected
                             }

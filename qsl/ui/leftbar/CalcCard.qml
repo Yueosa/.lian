@@ -105,10 +105,11 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 44
-            radius: Size.rounding.sm
-            color: ThemeColors.surfaceContainerHigh
-            border.width: input.activeFocus ? Style.border.width : 0
-            border.color: ThemeColors.withAlpha(ThemeColors.primary, 0.5)
+            radius: Size.rounding.md
+            color: ThemeColors.night.surfaceSlot
+            border.width: 1
+            border.color: input.activeFocus ? ThemeColors.night.borderAccent : ThemeColors.night.border
+            Behavior on border.color { CAnim {} }
 
             TextInput {
                 id: input
@@ -204,11 +205,16 @@ Item {
 
                             width: modelData.wide ? root.innerW : root.cellW
                             height: 44
-                            radius: Size.rounding.sm
+                            radius: Size.rounding.md
                             // 「=」用强调底：全网格唯一一个「这是会提交的」
                             color: modelData.accent
                                 ? ThemeColors.primaryContainer
-                                : ThemeColors.surfaceContainerHigh
+                                : ThemeColors.night.surface
+                            border.width: 1
+                            border.color: (modelData.accent || kma.containsMouse)
+                                ? ThemeColors.night.borderAccent
+                                : ThemeColors.night.border
+                            Behavior on border.color { CAnim {} }
 
                             QslStateLayer {
                                 source: kma
