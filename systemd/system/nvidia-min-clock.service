@@ -1,0 +1,13 @@
+[Unit]
+Description=Lock NVIDIA RTX 4060 minimum graphics clock (1200-3105 MHz) to prevent GSP PMU Xid 62 halt
+After=nvidia-persistenced.service
+Wants=nvidia-persistenced.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/nvidia-smi -i 0 -lgc 1200,3105
+ExecStop=/usr/bin/nvidia-smi -i 0 -rgc
+
+[Install]
+WantedBy=multi-user.target

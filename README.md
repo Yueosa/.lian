@@ -67,6 +67,7 @@ ln -s ~/.lian/kitty ~/.config/kitty
 | `hypr/` | `~/.config/hypr` | Hyprland Lua 主配置 + `lua/` 子模块 |
 | `qsl/` | `~/.config/quickshell` | 桌面外壳：bar / 灵动岛 / 启动器 / 剪贴板 / 通知 / 锁屏，后端为 Rust |
 | `systemd/user/` | `~/.config/systemd/user/` | 由 `hyprland-session.target` 统一管理的用户服务 |
+| `systemd/system/` | `/etc/systemd/system/`（复制） | 系统级服务（`nvidia-min-clock.service` 防止 `nvidia-open` 掉频触发 `Xid 62`） |
 | `environment.d/` | `~/.config/environment.d/` | systemd 用户环境变量（输入法、ssh-agent） |
 | `kitty/` | `~/.config/kitty` | 终端 |
 | `.zshrc` | `~/.zshrc` | Shell |

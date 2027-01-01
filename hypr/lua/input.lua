@@ -7,6 +7,8 @@ hl.config({
     input = {
         -- 键盘布局：美式英语
         kb_layout = "us",
+        -- 默认开启小键盘 NumLock（同时确保 Sunshine 虚拟键盘与 XWayland 同步开启）
+        numlock_by_default = true,
 
         -- 焦点跟随鼠标（鼠标移到哪个窗口，焦点就切过去）
         follow_mouse = 1,
