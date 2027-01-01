@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b1024"/>
+      <stop offset="55%" stop-color="#7c1d2e"/>
+      <stop offset="100%" stop-color="#b83b28"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff0a8"/>
+      <stop offset="50%" stop-color="#f6c445"/>
+      <stop offset="100%" stop-color="#d4881a"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffd97d" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ff9f43" stop-opacity="0.85"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded squircle base -->
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bg)"/>
+  <rect x="10" y="10" width="108" height="108" rx="24" fill="none" stroke="url(#gold)" stroke-width="2.5" stroke-opacity="0.7"/>
+
+  <!-- Subtle halo ring -->
+  <circle cx="64" cy="60" r="36" fill="none" stroke="#ffd97d" stroke-width="1.8" stroke-opacity="0.32"/>
+
+  <!-- Diagonal Ruyi Jingu Bang (Golden Cudgel) -->
+  <g transform="rotate(-40 64 60)">
+    <rect x="18" y="54" width="92" height="12" rx="6" fill="#c92a2a" stroke="url(#gold)" stroke-width="2"/>
+    <rect x="16" y="52.5" width="17" height="15" rx="4" fill="url(#gold)"/>
+    <rect x="95" y="52.5" width="17" height="15" rx="4" fill="url(#gold)"/>
+    <line x1="36" y1="54" x2="36" y2="66" stroke="#fff0a8" stroke-width="2"/>
+    <line x1="92" y1="54" x2="92" y2="66" stroke="#fff0a8" stroke-width="2"/>
+  </g>
+
+  <!-- Auspicious cloud (祥云) at bottom -->
+  <path d="M28 96 C28 88, 37 85, 44 88 C47 80, 58 78, 65 83 C72 78, 83 80, 86 88 C93 85, 100 89, 100 96 C100 101, 95 104, 89 104 L39 104 C33 104, 28 101, 28 96 Z" fill="url(#cloud)"/>
+
+  <!-- Stylized golden headband arc (紧箍) -->
+  <path d="M40 44 C46 32, 82 32, 88 44" fill="none" stroke="url(#gold)" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="64" cy="35" r="4.2" fill="#fff3bf"/>
+</svg>

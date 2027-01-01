@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -x "$HOME/.local/opt/llink/llink" ]; then
+  exec "$HOME/.local/opt/llink/llink" "$@"
+elif [ -x "$HOME/YeaSrine/llink/target/release/llink" ]; then
+  exec "$HOME/YeaSrine/llink/target/release/llink" "$@"
+else
+  echo "llink binary not found in ~/.local/opt/llink/llink or ~/YeaSrine/llink/target/release/llink" >&2
+  exit 1
+fi

@@ -1,0 +1,34 @@
+[Desktop Entry]
+Type=Application
+Name=造梦西游
+GenericName=Zao Meng Xi You
+Comment=4399 造梦西游系列本地 Flash 启动器（默认洪荒大劫篇）
+Exec=zmxy
+Icon=zmxy
+Terminal=false
+StartupWMClass=zmxy
+StartupNotify=false
+Categories=Game;
+Keywords=zmxy;zmxy4;zaomeng;4399;flash;洪荒大劫篇;大闹天庭篇;
+PrefersNonDefaultGPU=true
+Actions=zmxy4;zmxy3;zmxy2;zmxy1;zmxy5;
+
+[Desktop Action zmxy4]
+Name=造梦西游4 · 洪荒大劫篇
+Exec=zmxy 4
+
+[Desktop Action zmxy3]
+Name=造梦西游3 · 大闹天庭篇
+Exec=zmxy 3
+
+[Desktop Action zmxy2]
+Name=造梦西游2 · 十殿阎罗篇
+Exec=zmxy 2
+
+[Desktop Action zmxy1]
+Name=造梦西游1 · 七魔王篇
+Exec=zmxy 1
+
+[Desktop Action zmxy5]
+Name=造梦西游5 · 上古天帝篇
+Exec=zmxy 5

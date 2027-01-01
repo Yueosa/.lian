@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=恋接 (llink)
+GenericName=恋接 · 轻量远程桌面与屏幕共享
+Comment=我创造了连接，因为我想和你一起玩
+Exec=llink
+Icon=llink
+Terminal=false
+StartupWMClass=llink
+StartupNotify=false
+Categories=Network;RemoteAccess;
+Keywords=llink;恋接;webrtc;screen;share;coop;同屏;联机;共享;屏幕共享;
+Actions=host;stop;
+
+[Desktop Action host]
+Name=一键开启房间共享
+Exec=llink host
+
+[Desktop Action stop]
+Name=停止房间共享
+Exec=llink stop
