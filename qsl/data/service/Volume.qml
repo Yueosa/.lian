@@ -10,7 +10,7 @@ pragma Singleton
 //   detailActive / setDetailActive(bool)
 //   sinkVolume / sinkMuted / sinkName / isHeadphone / hasSink
 //   sourceVolume / sourceMuted / sourceName / hasSource
-//   appLinkGroups          详情页应用 linkGroups（关页 null）
+//   appRows                详情页全 Sink 播放应用增量 ListModel（关页空）
 //   sinks / sources        详情页输出/输入设备（关页空）
 //   sinkRows / sourceRows  同上，增量 ListModel（给 ListView 过渡用）
 //   defaultSink / defaultSource
@@ -38,20 +38,42 @@ Singleton {
         objects: [Pipewire.defaultAudioSink, Pipewire.defaultAudioSource]
     }
 
-    PwNodeLinkTracker {
-        id: appTracker
-        node: root.detailActive ? Pipewire.defaultAudioSink : null
+    // 全 Sink 播放应用流：不再只盯 defaultAudioSink（例如 llink 把 SPlayer
+    // 路由到虚拟 Sink「llink-共享音频」再经 loopback 回环，两个流都应可见）。
+    // 方向判定靠 linkGroup 两端：source 是音频流且 target 是音频输出设备
+    // （Audio/Sink），自然排除录屏/频谱/麦克风等采集流（它们方向相反）
+    readonly property var appNodes: detailActive ? _audioAppStreams() : []
+
+    function _audioAppStreams() {
+        const out = []
+        const groups = (Pipewire.linkGroups && Pipewire.linkGroups.values) || []
+        for (let i = 0; i < groups.length; i++) {
+            const lg = groups[i]
+            if (!lg || !lg.source || !lg.target)
+                continue
+            const src = lg.source
+            const dst = lg.target
+            if (!src.isStream || !src.audio)
+                continue
+            if (dst.isStream || !dst.isSink || !dst.audio)
+                continue
+            if (out.indexOf(src) < 0)
+                out.push(src)
+        }
+        return out
     }
 
-    // 集中绑定应用节点（比只靠 ListView 行内 tracker 更稳；关页 Instantiator 清空）
-    Instantiator {
-        active: root.detailActive
-        model: appTracker.linkGroups
-        delegate: PwObjectTracker {
-            required property var modelData
-            objects: modelData && modelData.source ? [modelData.source] : []
-        }
+    PwObjectTracker {
+        objects: root.detailActive ? root.appNodes : []
     }
+
+    ListModel {
+        id: _appModel
+        dynamicRoles: true
+    }
+
+    readonly property var appRows: _appModel
+    onAppNodesChanged: RowSync.sync(_appModel, appNodes, "node")
 
     readonly property bool hasSink: !!Pipewire.defaultAudioSink
     readonly property bool hasSource: !!Pipewire.defaultAudioSource
@@ -90,9 +112,6 @@ Singleton {
     readonly property real sourceVolume: Pipewire.defaultAudioSource
         ? Pipewire.defaultAudioSource.audio.volume
         : 0
-
-    // 关页返回 null，避免 ListView 空绑空转
-    readonly property var appLinkGroups: detailActive ? appTracker.linkGroups : null
 
     // ---- 输出/输入设备：详情页要「点选切默认」----
     //
@@ -261,13 +280,8 @@ Singleton {
         node.audio.muted = !node.audio.muted
     }
 
-    // 应用流的取值口：linkGroup 是 Pipewire 的分组对象，音频节点藏在 .source 里，
-    // 音量/静音又在 node.audio 下面。UI 只拿着分组和节点、不往里钻，
+    // 应用流状态取值口：UI 只拿着 node、不往 node.audio 内部钻，
     // 和 appDisplayName / appIconSource / setAppVolume 一族一致
-    function appNode(linkGroup) {
-        return linkGroup ? linkGroup.source : null
-    }
-
     function appReady(node) {
         return !!(node && node.ready)
     }

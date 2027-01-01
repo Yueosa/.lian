@@ -7,8 +7,7 @@
 // 圆底是该应用的静音钮；图标是应用图标（图片，不是字形）。
 //
 // 容器卡：背景/圆角由宿主 RailContainer 提供，本卡只装内容
-// 模型是 Pipewire 的 linkGroups（本身就是增量 ObjectModel），
-// 所以应用起停自带 add/remove 过渡，不用 rowsync
+// 模型是 Volume.appRows（rowsync 增量 ListModel，覆盖所有 Sink 上的播放应用流）
 
 import QtQuick
 import qs.Components
@@ -72,7 +71,7 @@ Item {
             clip: true
             spacing: Size.spacing.xs
             reuseItems: true
-            model: Volume.appLinkGroups
+            model: Volume.appRows
             boundsBehavior: Flickable.StopAtBounds
 
             // **不要 add / remove**：那两条动的是透明度，被打断就冻在中途不回来
@@ -92,15 +91,14 @@ Item {
             delegate: QslRow {
                 id: row
 
-                required property var modelData
+                required property var node
 
                 width: appList.width
                 height: implicitHeight
 
-                readonly property var node: Volume.appNode(modelData)
-                readonly property bool ready: Volume.appReady(node)
-                readonly property bool muted: Volume.appMuted(node)
-                readonly property real vol: Volume.appVolume(node)
+                readonly property bool ready: Volume.appReady(row.node)
+                readonly property bool muted: Volume.appMuted(row.node)
+                readonly property real vol: Volume.appVolume(row.node)
 
                 iconSource: Volume.appIconSource(row.node)
                 iconActive: !row.muted
