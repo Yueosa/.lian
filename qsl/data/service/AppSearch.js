@@ -100,6 +100,32 @@ function usageCount(usageMap, name) {
     return entry.count || 0
 }
 
+// 从 DesktopEntry 抽次级检索词（id / genericName / keywords），逐条匹配而非拼成大串，
+// 避免模糊子序列跨词误命中；同时过滤与 name 相同的条目。
+function buildSearchTerms(app, searchName) {
+    const terms = []
+    const seen = {}
+    if (searchName)
+        seen[searchName] = true
+
+    function push(raw) {
+        const s = String(raw || "").trim().toLowerCase()
+        if (!s || seen[s])
+            return
+        seen[s] = true
+        terms.push(s)
+    }
+
+    push(app.id)
+    push(app.genericName)
+    const kws = app.keywords
+    if (kws && kws.length !== undefined) {
+        for (let i = 0; i < kws.length; i++)
+            push(kws[i])
+    }
+    return terms
+}
+
 // DesktopEntries → 规范化目录。只在 desktop entries / usage 变化时执行。
 // bundledId：Icons.bundledId，理由见 appHaystack 上面
 function buildCatalog(DesktopEntries, usageMap, bundledId) {
@@ -113,9 +139,11 @@ function buildCatalog(DesktopEntries, usageMap, bundledId) {
 
         const rawIcon = app.icon || ""
         const normalized = normalizeIconMeta(rawIcon, app.name || "")
+        const searchName = (app.name || "").toLowerCase()
         result.push({
             name: app.name || "",
-            searchName: (app.name || "").toLowerCase(),
+            searchName: searchName,
+            searchTerms: buildSearchTerms(app, searchName),
             icon: normalized.icon,
             fallbackIcon: normalized.fallbackIcon,
             forceGlyph: normalized.forceGlyph,
@@ -141,17 +169,40 @@ function buildCatalog(DesktopEntries, usageMap, bundledId) {
     return result
 }
 
-// 已规范化目录 → 搜索结果。输入时只做字符串匹配，不再排序/构造图标元数据。
-function filterCatalog(catalog, inputText, limit) {
-    const query = (inputText || "").toLowerCase()
-    const max = limit || 50
-    const result = []
+function matchesSecondary(query, terms) {
+    if (!terms)
+        return false
+    for (let i = 0; i < terms.length; i++) {
+        if (fuzzySearch(query, terms[i]))
+            return true
+    }
+    return false
+}
 
-    for (let i = 0; i < catalog.length && result.length < max; i++) {
+// 已规范化目录 → 搜索结果。输入时只做字符串匹配，不再排序/构造图标元数据。
+// 名称命中排在前面，id / genericName / keywords 命中排在后面，两边各自保持目录原序。
+function filterCatalog(catalog, inputText, limit) {
+    const query = (inputText || "").trim().toLowerCase()
+    const max = limit || 50
+    if (query === "")
+        return catalog.slice(0, max)
+
+    const nameHits = []
+    const secondaryHits = []
+
+    for (let i = 0; i < catalog.length; i++) {
         const app = catalog[i]
-        if (query === "" || fuzzySearch(query, app.searchName))
-            result.push(app)
+        if (fuzzySearch(query, app.searchName)) {
+            nameHits.push(app)
+            if (nameHits.length >= max)
+                return nameHits
+        } else if (matchesSecondary(query, app.searchTerms)) {
+            secondaryHits.push(app)
+        }
     }
 
-    return result
+    const remain = max - nameHits.length
+    return remain > 0
+        ? nameHits.concat(secondaryHits.slice(0, remain))
+        : nameHits
 }
